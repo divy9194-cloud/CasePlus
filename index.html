@@ -1,107 +1,155 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#081326">
   <title>CasePulse | NyayTrack</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-icon">⚖</div>
-      <div>
-        <h1>CasePulse</h1>
-        <small>NyayTrack · Legal Case Manager</small>
-      </div>
-    </div>
+    <a class="brand" href="#">
+      <span class="brand-icon">⚖</span>
+      <span>
+        <strong>CasePulse</strong>
+        <small>NyayTrack · Legal Workspace</small>
+      </span>
+    </a>
     <button id="logoutBtn" class="secondary hidden">Logout</button>
   </header>
 
   <main class="container">
-    <section id="authSection" class="panel auth-panel">
-      <h2>Welcome to CasePulse</h2>
-      <p>Sign in or create an account to manage your cases.</p>
-
-      <label for="email">Email address</label>
-      <input id="email" type="email" placeholder="you@example.com"
-        autocomplete="email">
-
-      <label for="password">Password</label>
-      <input id="password" type="password" placeholder="At least 8 characters"
-        autocomplete="current-password">
-
-      <div class="button-row">
-        <button id="loginBtn" type="button">Login</button>
-        <button id="signupBtn" type="button" class="secondary">
-          Create account
-        </button>
+    <section id="authSection" class="auth-layout">
+      <div class="hero">
+        <div class="eyebrow">✦ SMART LEGAL WORKSPACE</div>
+        <h1>Justice, organised.<br><span>Cases, simplified.</span></h1>
+        <p>Track your cases, organise hearing dates and get help understanding legal information.</p>
+        <div class="hero-art" aria-label="Illustration of a courthouse and scales of justice">
+          <svg viewBox="0 0 600 340" role="img">
+            <defs>
+              <linearGradient id="gold" x1="0" x2="1">
+                <stop stop-color="#ffe6a1"/>
+                <stop offset="1" stop-color="#c58a32"/>
+              </linearGradient>
+              <linearGradient id="blue" x1="0" x2="1">
+                <stop stop-color="#164c91"/>
+                <stop offset="1" stop-color="#07182e"/>
+              </linearGradient>
+            </defs>
+            <circle cx="300" cy="170" r="145" fill="#123d70" opacity=".25"/>
+            <path d="M100 270h400M130 250h340M160 225h280" stroke="#3d8bdc" stroke-width="3" opacity=".5"/>
+            <path d="M180 225V125h240v100M160 125h280L300 55z" fill="url(#blue)" stroke="#5aa9f9" stroke-width="3"/>
+            <path d="M190 125h220M205 135v80m48-80v80m94-80v80m48-80v80" stroke="#9dcfff" stroke-width="8"/>
+            <path d="M160 225h280v15H160z" fill="#2462a2"/>
+            <path d="M300 55v-18m-12 18h24" stroke="url(#gold)" stroke-width="5"/>
+            <g stroke="url(#gold)" stroke-width="5" fill="none">
+              <path d="M300 102v120m-78-92h156M300 112l-72 18m72-18 72 18"/>
+              <path d="M228 130l-25 54h50zM372 130l-25 54h50z"/>
+              <path d="M203 184q25 25 50 0m94 0q25 25 50 0"/>
+              <path d="M260 222h80m-65 0-15 15h80l-15-15"/>
+            </g>
+            <circle cx="300" cy="110" r="8" fill="#ffe6a1"/>
+            <path d="M85 290h430" stroke="#55a8ff" stroke-width="2" opacity=".7"/>
+            <circle cx="100" cy="80" r="4" fill="#7fc6ff"/>
+            <circle cx="485" cy="95" r="5" fill="#eac77c"/>
+            <circle cx="450" cy="45" r="3" fill="#7fc6ff"/>
+          </svg>
+        </div>
+        <div class="hero-points">
+          <span>✓ Private workspace</span>
+          <span>✓ Case organisation</span>
+          <span>✓ AI assistance</span>
+        </div>
       </div>
-      <p id="authMessage" class="message" aria-live="polite"></p>
+
+      <div class="panel auth-panel">
+        <div class="eyebrow">WELCOME TO CASEPULSE</div>
+        <h2>Your legal workspace</h2>
+        <p class="muted">Sign in or create an account to continue.</p>
+
+        <form id="authForm">
+          <label for="email">Email address</label>
+          <input id="email" type="email" placeholder="you@example.com"
+                 autocomplete="email" required>
+
+          <label for="password">Password</label>
+          <input id="password" type="password" placeholder="At least 8 characters"
+                 autocomplete="current-password" minlength="8" required>
+
+          <div class="button-row">
+            <button id="loginBtn" type="submit">Login</button>
+            <button id="signupBtn" type="button" class="secondary">Create account</button>
+          </div>
+        </form>
+        <p id="authMessage" class="message" role="status"></p>
+        <p class="tiny muted">Use an email address you control. Email confirmation may be required.</p>
+      </div>
     </section>
 
     <section id="dashboard" class="hidden">
       <div class="welcome">
         <div>
-          <h2>Case Dashboard</h2>
-          <p id="userEmail"></p>
+          <div class="eyebrow">YOUR PRIVATE WORKSPACE</div>
+          <h1>Case Dashboard</h1>
+          <p>Welcome back, <span id="userEmail"></span></p>
         </div>
-        <span class="live-label">● PRIVATE WORKSPACE</span>
+        <span class="secure-label">● PRIVATE</span>
       </div>
 
       <div class="stats">
-        <div class="stat-card">
-          <span>Total cases</span>
-          <strong id="totalCases">0</strong>
-        </div>
-        <div class="stat-card">
-          <span>Pending</span>
-          <strong id="pendingCases">0</strong>
-        </div>
-        <div class="stat-card">
-          <span>Upcoming hearings</span>
-          <strong id="upcomingCases">0</strong>
-        </div>
+        <article class="stat-card">
+          <span>Total cases</span><strong id="totalCases">0</strong>
+          <small>All saved records</small>
+        </article>
+        <article class="stat-card">
+          <span>Pending cases</span><strong id="pendingCases">0</strong>
+          <small>Need attention</small>
+        </article>
+        <article class="stat-card">
+          <span>Upcoming hearings</span><strong id="upcomingCases">0</strong>
+          <small>Future hearing dates</small>
+        </article>
       </div>
 
       <section class="panel">
         <div class="section-heading">
           <div>
+            <div class="eyebrow">CASE MANAGEMENT</div>
             <h2 id="formHeading">Add a case</h2>
-            <p>Enter your case information.</p>
+            <p class="muted">Save the case information in your account.</p>
           </div>
+          <span class="section-icon">📁</span>
         </div>
 
         <form id="caseForm">
           <input type="hidden" id="caseId">
-
           <div class="form-grid">
             <div>
               <label for="title">Case title *</label>
-              <input id="title" required placeholder="ABC vs XYZ">
+              <input id="title" required maxlength="180" placeholder="Enter case title">
             </div>
-
             <div>
               <label for="caseNumber">Case number *</label>
-              <input id="caseNumber" required placeholder="C.S. 123/2026">
+              <input id="caseNumber" required maxlength="100" placeholder="e.g. Civil Suit 123/2026">
             </div>
-
+            <div>
+              <label for="cnrNumber">CNR number</label>
+              <input id="cnrNumber" maxlength="30" placeholder="Enter CNR if available">
+            </div>
             <div>
               <label for="court">Court *</label>
-              <input id="court" required placeholder="Patna District Court">
+              <input id="court" required maxlength="180" placeholder="Court name">
             </div>
-
             <div>
-              <label for="clientName">Client / party name</label>
-              <input id="clientName" placeholder="Optional">
+              <label for="clientName">Party name</label>
+              <input id="clientName" maxlength="180" placeholder="Party / client name">
             </div>
-
             <div>
               <label for="hearingDate">Next hearing date</label>
               <input id="hearingDate" type="date">
             </div>
-
             <div>
               <label for="status">Case status</label>
               <select id="status">
@@ -114,33 +162,73 @@
           </div>
 
           <label for="notes">Notes</label>
-          <textarea id="notes" rows="3"
-            placeholder="Add case notes..."></textarea>
+          <textarea id="notes" rows="3" maxlength="5000"
+                    placeholder="Add general case notes"></textarea>
 
           <div class="button-row">
             <button id="saveBtn" type="submit">Save case</button>
-            <button id="cancelEditBtn" type="button"
-              class="secondary hidden">Cancel editing</button>
+            <button id="cancelEditBtn" type="button" class="secondary hidden">Cancel editing</button>
           </div>
-
-          <p id="formMessage" class="message" aria-live="polite"></p>
+          <p id="formMessage" class="message" role="status"></p>
         </form>
       </section>
 
       <section class="panel">
         <div class="section-heading">
           <div>
+            <div class="eyebrow">PUBLIC COURT INFORMATION</div>
+            <h2>eCourts lookup</h2>
+            <p class="muted">Open the official portal to check case information.</p>
+          </div>
+          <span class="section-icon">🏛️</span>
+        </div>
+        <p class="muted">Enter a CNR in your case record, then use the official portal to look it up. CasePulse does not automatically retrieve court records yet.</p>
+        <a class="button-link" href="https://services.ecourts.gov.in/"
+           target="_blank" rel="noopener noreferrer">Open official eCourts portal ↗</a>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">YOUR RECORDS</div>
             <h2>Your cases</h2>
-            <p>Records saved in your account.</p>
+            <p class="muted">Only records permitted by your account policies are displayed.</p>
+          </div>
+          <span class="section-icon">⚖️</span>
+        </div>
+        <label for="searchInput">Search your cases</label>
+        <input id="searchInput" type="search" placeholder="Search title, number, court or status">
+        <div id="caseList" class="case-list">
+          <p class="muted">Your cases will appear here.</p>
+        </div>
+      </section>
+
+      <section class="panel assistant-panel">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">CASEPULSE AI</div>
+            <h2>Legal assistant</h2>
+            <p class="muted">Ask general legal-information questions in English or Hindi.</p>
+          </div>
+          <span class="assistant-avatar">✦</span>
+        </div>
+
+        <div class="assistant-notice">
+          AI can make mistakes. It provides general information, not a lawyer's advice. Do not enter private case details, passwords, or confidential documents.
+        </div>
+
+        <div id="chatMessages" class="chat-messages" aria-live="polite">
+          <div class="chat-bubble assistant">
+            Hello! I can explain general legal terms, court procedures and hearing preparation. नमस्ते! आप हिंदी में भी सवाल पूछ सकते हैं।
           </div>
         </div>
 
-        <input id="searchInput" type="search"
-          placeholder="Search title, case number or court...">
-
-        <div id="caseList" class="case-list">
-          <p class="muted">Loading cases...</p>
-        </div>
+        <form id="chatForm" class="chat-form">
+          <textarea id="chatInput" rows="2" maxlength="1500"
+                    placeholder="Ask a general legal question..." required></textarea>
+          <button id="chatSendBtn" type="submit">Send ↗</button>
+        </form>
+        <p id="chatMessage" class="message" role="status"></p>
       </section>
     </section>
   </main>
@@ -149,6 +237,6 @@
     CasePulse · NyayTrack · Informational case management tool
   </footer>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
