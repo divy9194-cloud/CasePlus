@@ -1,45 +1,46 @@
+
 import { createClient } from
   "https://esm.sh/@supabase/supabase-js@2";
 
-// ==================================
+// =====================================
 // 1. SUPABASE CONFIGURATION
-// ==================================
+// =====================================
 
-const SUPABASE_URL = "https://haulepeegafwjhvrdfuk.supabase.co";
-const SUPABASE_KEY = "sb_publishable_EN1x9VcREqtiiDwN0gFUqA_CN5IgLIA";
+const SUPABASE_URL =
+  "https://haulepeegafwjhvrdfuk.supabase.co";
+
+const SUPABASE_KEY =
+  "sb_publishable_EN1x9VcREqtiiDwN0gFUqA_CN5IgLIA";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// ==================================
-// 2. HTML ELEMENTS
-// ==================================
+// =====================================
+// 2. ELEMENTS AND STATE
+// =====================================
 
 const $ = id => document.getElementById(id);
 
 const authSection = $("authSection");
 const dashboard = $("dashboard");
-const logoutBtn = $("logoutBtn");
-
-const emailInput = $("email");
-const passwordInput = $("password");
-
-const authMessage = $("authMessage");
-const formMessage = $("formMessage");
-
+const authForm = $("authForm");
 const caseForm = $("caseForm");
 const caseList = $("caseList");
 const searchInput = $("searchInput");
+const chatForm = $("chatForm");
+const chatMessages = $("chatMessages");
 
 let currentUser = null;
 let cases = [];
+let chatHistory = [];
+let busy = false;
 
-// ==================================
-// 3. HELPER FUNCTIONS
-// ==================================
+// =====================================
+// 3. HELPERS
+// =====================================
 
-function showMessage(element, message, error = false) {
-  element.textContent = message;
-  element.style.color = error ? "#ff929d" : "#a9c8ff";
+function message(element, text, error = false) {
+  element.textContent = text;
+  element.classList.toggle("error", error);
 }
 
 function escapeHTML(value) {
@@ -64,106 +65,123 @@ function formatDate(value) {
   });
 }
 
-function setLoggedInUI(user) {
-  currentUser = user;
-  authSection.classList.add("hidden");
-  dashboard.classList.remove("hidden");
-  logoutBtn.classList.remove("hidden");
-  $("userEmail").textContent = user.email || "Signed-in user";
+function setBusy(button, state, label) {
+  button.disabled = state;
+  if (state) {
+    button.dataset.originalText = button.textContent;
+    button.textContent = label;
+  } else {
+    button.textContent =
+      button.dataset.originalText || button.textContent;
+  }
 }
 
-function setLoggedOutUI() {
-  currentUser = null;
-  cases = [];
+// =====================================
+// 4. LOGIN AND ACCOUNT CREATION
+// =====================================
 
-  authSection.classList.remove("hidden");
-  dashboard.classList.add("hidden");
-  logoutBtn.classList.add("hidden");
+authForm.addEventListener("submit", async event => {
+  event.preventDefault();
 
-  caseList.innerHTML = "";
-  caseForm.reset();
-  $("caseId").value = "";
-}
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const button = $("loginBtn");
 
-// ==================================
-// 4. SIGN UP
-// ==================================
+  if (!email || !password) {
+    message($("authMessage"), "Enter your email and password.", true);
+    return;
+  }
 
-async function signUp() {
-  const email = emailInput.value.trim();
-  const password = passwordInput.value;
+  setBusy(button, true, "Signing in...");
+
+  try {
+    const { data, error } =
+      await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
+
+    if (error) throw error;
+
+    await showDashboard(data.session.user);
+    message($("authMessage"), "");
+  } catch (error) {
+    message($("authMessage"), error.message, true);
+  } finally {
+    setBusy(button, false);
+  }
+});
+
+$("signupBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const button = $("signupBtn");
 
   if (!email || password.length < 8) {
-    showMessage(
-      authMessage,
+    message(
+      $("authMessage"),
       "Enter a valid email and a password of at least 8 characters.",
       true
     );
     return;
   }
 
-  $("signupBtn").disabled = true;
-  showMessage(authMessage, "Creating your account...");
+  setBusy(button, true, "Creating account...");
 
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password
-  });
-
-  $("signupBtn").disabled = false;
-
-  if (error) {
-    showMessage(authMessage, error.message, true);
-    return;
-  }
-
-  if (data.session) {
-    await handleSession(data.session);
-  } else {
-    showMessage(
-      authMessage,
-      "Account created. Check your email to confirm your account, then log in."
-    );
-  }
-}
-
-// ==================================
-// 5. LOGIN
-// ==================================
-
-async function login() {
-  const email = emailInput.value.trim();
-  const password = passwordInput.value;
-
-  if (!email || !password) {
-    showMessage(authMessage, "Enter your email and password.", true);
-    return;
-  }
-
-  $("loginBtn").disabled = true;
-  showMessage(authMessage, "Signing in...");
-
-  const { data, error } =
-    await supabase.auth.signInWithPassword({
+  try {
+    const { data, error } = await supabase.auth.signUp({
       email,
       password
     });
 
-  $("loginBtn").disabled = false;
+    if (error) throw error;
 
-  if (error) {
-    showMessage(authMessage, error.message, true);
-    return;
+    if (data.session?.user) {
+      await showDashboard(data.session.user);
+      message($("authMessage"), "Account created successfully.");
+    } else {
+      message(
+        $("authMessage"),
+        "Account created. Check your email to confirm it, then log in."
+      );
+    }
+  } catch (error) {
+    message($("authMessage"), error.message, true);
+  } finally {
+    setBusy(button, false);
   }
+});
 
-  await handleSession(data.session);
+// =====================================
+// 5. SESSION AND DASHBOARD
+// =====================================
+
+async function showDashboard(user) {
+  currentUser = user;
+  authSection.classList.add("hidden");
+  dashboard.classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
+  $("userEmail").textContent = user.email || "Signed-in user";
+
+  await loadCases();
 }
 
-// ==================================
-// 6. LOGOUT
-// ==================================
+function showLogin() {
+  currentUser = null;
+  cases = [];
+  chatHistory = [];
 
-async function logout() {
+  authSection.classList.remove("hidden");
+  dashboard.classList.add("hidden");
+  $("logoutBtn").classList.add("hidden");
+
+  caseList.innerHTML = "";
+  chatMessages.innerHTML = "";
+  caseForm.reset();
+  $("caseId").value = "";
+}
+
+$("logoutBtn").addEventListener("click", async () => {
   const { error } = await supabase.auth.signOut();
 
   if (error) {
@@ -171,54 +189,32 @@ async function logout() {
     return;
   }
 
-  setLoggedOutUI();
-}
-
-// ==================================
-// 7. SESSION MANAGEMENT
-// ==================================
-
-async function handleSession(session) {
-  if (!session?.user) {
-    setLoggedOutUI();
-    return;
-  }
-
-  setLoggedInUI(session.user);
-  await loadCases();
-}
-
-let loadingUserId = null;
-
-supabase.auth.onAuthStateChange((_event, session) => {
-  if (!session?.user) {
-    loadingUserId = null;
-    setLoggedOutUI();
-    return;
-  }
-
-  setLoggedInUI(session.user);
-
-  if (loadingUserId !== session.user.id) {
-    loadingUserId = session.user.id;
-
-    setTimeout(async () => {
-      if (currentUser?.id === session.user.id) {
-        await loadCases();
-      }
-    }, 0);
-  }
+  showLogin();
 });
 
-// ==================================
-// 8. LOAD CASES FROM DATABASE
-// ==================================
+// Listen for auth changes without doing async work
+// directly inside the Supabase callback.
+supabase.auth.onAuthStateChange((_event, session) => {
+  setTimeout(async () => {
+    if (session?.user) {
+      if (currentUser?.id !== session.user.id) {
+        await showDashboard(session.user);
+      }
+    } else if (currentUser) {
+      showLogin();
+    }
+  }, 0);
+});
+
+// =====================================
+// 6. LOAD CASES
+// =====================================
 
 async function loadCases() {
   if (!currentUser) return;
 
   caseList.innerHTML =
-    '<p class="muted">Loading cases...</p>';
+    '<p class="muted">Loading your cases...</p>';
 
   const { data, error } = await supabase
     .from("cases")
@@ -228,19 +224,18 @@ async function loadCases() {
 
   if (error) {
     caseList.innerHTML = "";
-    showMessage(formMessage, error.message, true);
+    message($("formMessage"), error.message, true);
     return;
   }
 
   cases = data || [];
-
   renderCases();
   updateStats();
 }
 
-// ==================================
-// 9. DASHBOARD STATISTICS
-// ==================================
+// =====================================
+// 7. DASHBOARD STATISTICS
+// =====================================
 
 function updateStats() {
   const today = new Date();
@@ -255,8 +250,7 @@ function updateStats() {
       return false;
     }
 
-    const hearing = new Date(`${item.next_hearing}T00:00:00`);
-    return hearing >= today;
+    return new Date(`${item.next_hearing}T00:00:00`) >= today;
   }).length;
 
   $("totalCases").textContent = cases.length;
@@ -264,23 +258,24 @@ function updateStats() {
   $("upcomingCases").textContent = upcoming;
 }
 
-// ==================================
-// 10. DISPLAY CASES
-// ==================================
+// =====================================
+// 8. DISPLAY CASES
+// =====================================
 
 function renderCases() {
   const query = searchInput.value.trim().toLowerCase();
 
   const filtered = cases.filter(item => {
-    const text = [
+    const searchable = [
       item.title,
       item.case_number,
+      item.cnr_number,
       item.court,
       item.client_name,
       item.status
     ].join(" ").toLowerCase();
 
-    return text.includes(query);
+    return searchable.includes(query);
   });
 
   if (!filtered.length) {
@@ -295,18 +290,15 @@ function renderCases() {
       <div class="case-top">
         <div>
           <h3>${escapeHTML(item.title)}</h3>
-
           <div class="case-meta">
-            Case no: ${escapeHTML(item.case_number)}<br>
+            Case number: ${escapeHTML(item.case_number)}<br>
+            CNR: ${escapeHTML(item.cnr_number || "Not entered")}<br>
             Court: ${escapeHTML(item.court)}<br>
             Party: ${escapeHTML(item.client_name || "Not specified")}<br>
             Next hearing: ${escapeHTML(formatDate(item.next_hearing))}
           </div>
         </div>
-
-        <span class="status">
-          ${escapeHTML(item.status)}
-        </span>
+        <span class="status">${escapeHTML(item.status)}</span>
       </div>
 
       ${item.notes ? `
@@ -316,23 +308,20 @@ function renderCases() {
       <div class="card-actions">
         <button class="secondary"
           data-action="edit"
-          data-id="${escapeHTML(item.id)}">
-          Edit
-        </button>
-
+          data-id="${escapeHTML(item.id)}">Edit</button>
         <button class="delete-btn"
           data-action="delete"
-          data-id="${escapeHTML(item.id)}">
-          Delete
-        </button>
+          data-id="${escapeHTML(item.id)}">Delete</button>
       </div>
     </article>
   `).join("");
 }
 
-// ==================================
-// 11. SAVE OR UPDATE CASE
-// ==================================
+searchInput.addEventListener("input", renderCases);
+
+// =====================================
+// 9. ADD AND UPDATE CASE
+// =====================================
 
 caseForm.addEventListener("submit", async event => {
   event.preventDefault();
@@ -344,6 +333,7 @@ caseForm.addEventListener("submit", async event => {
   const record = {
     title: $("title").value.trim(),
     case_number: $("caseNumber").value.trim(),
+    cnr_number: $("cnrNumber").value.trim() || null,
     court: $("court").value.trim(),
     client_name: $("clientName").value.trim(),
     next_hearing: $("hearingDate").value || null,
@@ -353,70 +343,66 @@ caseForm.addEventListener("submit", async event => {
   };
 
   if (!record.title || !record.case_number || !record.court) {
-    showMessage(formMessage, "Complete all required fields.", true);
+    message($("formMessage"), "Complete the required fields.", true);
     return;
   }
 
-  $("saveBtn").disabled = true;
-  showMessage(formMessage, "Saving case...");
+  const button = $("saveBtn");
+  setBusy(button, true, "Saving...");
 
-  let result;
+  try {
+    let result;
 
-  if (id) {
-    result = await supabase
-      .from("cases")
-      .update(record)
-      .eq("id", id)
-      .eq("user_id", currentUser.id)
-      .select();
-  } else {
-    result = await supabase
-      .from("cases")
-      .insert({
-        ...record,
-        user_id: currentUser.id
-      })
-      .select();
+    if (id) {
+      result = await supabase
+        .from("cases")
+        .update(record)
+        .eq("id", id)
+        .eq("user_id", currentUser.id);
+    } else {
+      result = await supabase
+        .from("cases")
+        .insert({
+          ...record,
+          user_id: currentUser.id
+        });
+    }
+
+    if (result.error) throw result.error;
+
+    caseForm.reset();
+    $("caseId").value = "";
+    $("formHeading").textContent = "Add a case";
+    $("cancelEditBtn").classList.add("hidden");
+
+    message($("formMessage"), "Case saved successfully.");
+    await loadCases();
+  } catch (error) {
+    message($("formMessage"), error.message, true);
+  } finally {
+    setBusy(button, false);
   }
-
-  $("saveBtn").disabled = false;
-
-  if (result.error) {
-    showMessage(formMessage, result.error.message, true);
-    return;
-  }
-
-  caseForm.reset();
-  $("caseId").value = "";
-
-  $("formHeading").textContent = "Add a case";
-  $("saveBtn").textContent = "Save case";
-  $("cancelEditBtn").classList.add("hidden");
-
-  showMessage(formMessage, "Case saved successfully.");
-
-  await loadCases();
 });
 
-// ==================================
-// 12. EDIT CASE
-// ==================================
+// =====================================
+// 10. EDIT CASE
+// =====================================
 
 function editCase(id) {
   const item = cases.find(record => record.id === id);
   if (!item) return;
 
   $("caseId").value = item.id;
-  $("title").value = item.title;
-  $("caseNumber").value = item.case_number;
-  $("court").value = item.court;
+  $("title").value = item.title || "";
+  $("caseNumber").value = item.case_number || "";
+  $("cnrNumber").value = item.cnr_number || "";
+  $("court").value = item.court || "";
   $("clientName").value = item.client_name || "";
   $("hearingDate").value = item.next_hearing || "";
-  $("status").value = item.status;
+  $("status").value = item.status || "Pending";
   $("notes").value = item.notes || "";
 
   $("formHeading").textContent = "Edit case";
-  $("saveBtn").textContent = "Update case";
   $("cancelEditBtn").classList.remove("hidden");
 
   caseForm.scrollIntoView({
@@ -425,19 +411,15 @@ function editCase(id) {
   });
 }
 
-// ==================================
-// 13. DELETE CASE
-// ==================================
+// =====================================
+// 11. DELETE CASE
+// =====================================
 
 async function deleteCase(id) {
   const item = cases.find(record => record.id === id);
   if (!item) return;
 
-  const confirmed = confirm(
-    `Delete "${item.title}"? This cannot be undone.`
-  );
-
-  if (!confirmed) return;
+  if (!confirm(`Delete "${item.title}"?`)) return;
 
   const { error } = await supabase
     .from("cases")
@@ -453,13 +435,8 @@ async function deleteCase(id) {
   await loadCases();
 }
 
-// ==================================
-// 14. CASE BUTTON EVENTS
-// ==================================
-
 caseList.addEventListener("click", event => {
   const button = event.target.closest("button[data-action]");
-
   if (!button) return;
 
   const { action, id } = button.dataset;
@@ -468,61 +445,131 @@ caseList.addEventListener("click", event => {
   if (action === "delete") deleteCase(id);
 });
 
-// ==================================
-// 15. CANCEL EDIT
-// ==================================
+// =====================================
+// 12. CANCEL EDIT
+// =====================================
 
 $("cancelEditBtn").addEventListener("click", () => {
   caseForm.reset();
-
   $("caseId").value = "";
   $("formHeading").textContent = "Add a case";
-  $("saveBtn").textContent = "Save case";
-
   $("cancelEditBtn").classList.add("hidden");
-  showMessage(formMessage, "");
+  message($("formMessage"), "");
 });
 
-// ==================================
-// 16. SEARCH
-// ==================================
+// =====================================
+// 13. AI ASSISTANT
+// =====================================
 
-searchInput.addEventListener("input", renderCases);
+function addChatBubble(text, sender) {
+  const bubble = document.createElement("div");
+  bubble.className = `chat-bubble ${sender}`;
+  bubble.textContent = text;
 
-// ==================================
-// 17. BUTTON EVENTS
-// ==================================
+  chatMessages.appendChild(bubble);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 
-$("loginBtn").addEventListener("click", login);
-$("signupBtn").addEventListener("click", signUp);
-logoutBtn.addEventListener("click", logout);
+  return bubble;
+}
 
-// ==================================
-// 18. START APPLICATION
-// ==================================
+chatForm.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (!currentUser || busy) return;
+
+  const input = $("chatInput");
+  const question = input.value.trim();
+
+  if (!question) return;
+
+  if (question.length > 1500) {
+    message($("chatMessage"), "Please keep your question shorter.", true);
+    return;
+  }
+
+  busy = true;
+  $("chatSendBtn").disabled = true;
+  message($("chatMessage"), "");
+
+  addChatBubble(question, "user");
+  input.value = "";
+
+  const thinking = addChatBubble("Thinking...", "assistant");
+
+  chatHistory.push({
+    role: "user",
+    text: question
+  });
+
+  // Keep only the most recent 10 messages.
+  chatHistory = chatHistory.slice(-10);
+
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      "legal-assistant",
+      {
+        body: {
+          messages: chatHistory
+        }
+      }
+    );
+
+    if (error) throw error;
+    if (!data?.reply) {
+      throw new Error("The assistant returned an empty response.");
+    }
+
+    thinking.textContent = data.reply;
+
+    chatHistory.push({
+      role: "model",
+      text: data.reply
+    });
+
+    chatHistory = chatHistory.slice(-10);
+  } catch (error) {
+    thinking.textContent =
+      "I couldn't connect to the AI assistant. Check that the Edge Function and its API key are configured. Error: " +
+      error.message;
+
+    chatHistory.pop();
+    message($("chatMessage"), "Assistant connection failed.", true);
+  } finally {
+    busy = false;
+    $("chatSendBtn").disabled = false;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+});
+
+// =====================================
+// 14. START APPLICATION
+// =====================================
 
 async function initialise() {
   if (
     SUPABASE_URL.includes("YOUR_SUPABASE") ||
-    SUPABASE_KEY.includes("YOUR_SUPABASE")
+    SUPABASE_KEY.includes("PASTE_YOUR")
   ) {
-    showMessage(
-      authMessage,
-      "Configure your Supabase URL and key in app.js first.",
+    message(
+      $("authMessage"),
+      "Add your Supabase project URL and publishable key in app.js.",
       true
     );
     return;
   }
 
-  const { data, error } = await supabase.auth.getSession();
+  try {
+    const { data, error } = await supabase.auth.getSession();
 
-  if (error) {
-    showMessage(authMessage, error.message, true);
-    return;
-  }
+    if (error) throw error;
 
-  if (data.session) {
-    await handleSession(data.session);
+    if (data.session?.user) {
+      await showDashboard(data.session.user);
+    } else {
+      showLogin();
+    }
+  } catch (error) {
+    message($("authMessage"), error.message, true);
   }
 }
 
