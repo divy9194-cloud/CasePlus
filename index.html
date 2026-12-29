@@ -1,119 +1,154 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090D16">
-  <meta name="description" content="CasePulse — a personal Indian court case tracker demo.">
-  <title>CasePulse — NyayTrack</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: { extend: { colors: { ink: '#090D16', panel: '#111827', glass: '#1E293B', line: '#334155', accent: '#6366F1', violet: '#818CF8', emerald: '#10B981', amber: '#F59E0B' }, fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui'] } } }
-    };
-  </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <meta name="theme-color" content="#101827">
+  <title>CasePulse | NyayTrack</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="bg-ink text-slate-100 font-sans min-h-screen">
-  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
-  <div class="app-shell">
-    <aside class="sidebar glass-panel">
-      <a class="brand" href="#" data-view="dashboard"><span class="brand-mark"><i data-lucide="scale"></i></span><span><b>CasePulse</b><small>NYAYTRACK</small></span></a>
-      <div class="sidebar-label">WORKSPACE</div>
-      <nav class="side-nav" aria-label="Main navigation">
-        <button class="nav-link active" data-view="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</button>
-        <button class="nav-link" data-view="cases"><i data-lucide="folder-kanban"></i> My Cases</button>
-        <button class="nav-link" data-view="add"><i data-lucide="scan-line"></i> Snap to Add <span class="nav-new">NEW</span></button>
-        <button class="nav-link" data-view="radar"><i data-lucide="radar"></i> Hearing Radar</button>
-        <button class="nav-link" data-view="alerts"><i data-lucide="bell"></i> Alerts <span class="nav-count" id="sidebar-alert-count">3</span></button>
-      </nav>
-      <div class="sidebar-spacer"></div>
-      <div class="sidebar-help">
-        <div class="help-icon"><i data-lucide="shield-check"></i></div>
-        <b>Your legal workspace</b>
-        <p>Keep case notes, dates and updates in one private place.</p>
-        <button data-view="settings">Manage preferences <i data-lucide="arrow-up-right"></i></button>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">⚖</div>
+      <div>
+        <h1>CasePulse</h1>
+        <small>NyayTrack · Legal Case Manager</small>
       </div>
-      <div class="profile-row"><img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=96&h=96&fit=crop&crop=faces" alt="Profile avatar"><div><b>Guest User</b><small>Personal workspace</small></div><i data-lucide="chevron-down"></i></div>
-    </aside>
+    </div>
+    <button id="logoutBtn" class="secondary hidden">Logout</button>
+  </header>
 
-    <main class="main-area">
-      <header class="topbar">
-        <div class="mobile-brand"><span class="brand-mark"><i data-lucide="scale"></i></span><b>CasePulse</b></div>
-        <div class="breadcrumb"><span>Workspace</span><i data-lucide="chevron-right"></i><b id="breadcrumb-current">Dashboard</b></div>
-        <div class="top-actions">
-          <span class="sync-indicator"><span class="pulse-dot"></span><span id="sync-label">Local data synced</span></span>
-          <button class="mode-toggle" id="mode-toggle" aria-label="Toggle Citizen or Advocate mode"><span class="mode-icon"><i data-lucide="user-round"></i></span><span id="mode-label">Citizen Mode</span><i data-lucide="chevrons-up-down"></i></button>
-          <button class="icon-btn" data-view="alerts" aria-label="Open alerts"><i data-lucide="bell"></i><span class="notification-dot"></span></button>
+  <main class="container">
+    <section id="authSection" class="panel auth-panel">
+      <h2>Welcome to CasePulse</h2>
+      <p>Sign in or create an account to manage your cases.</p>
+
+      <label for="email">Email address</label>
+      <input id="email" type="email" placeholder="you@example.com"
+        autocomplete="email">
+
+      <label for="password">Password</label>
+      <input id="password" type="password" placeholder="At least 8 characters"
+        autocomplete="current-password">
+
+      <div class="button-row">
+        <button id="loginBtn" type="button">Login</button>
+        <button id="signupBtn" type="button" class="secondary">
+          Create account
+        </button>
+      </div>
+      <p id="authMessage" class="message" aria-live="polite"></p>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <div class="welcome">
+        <div>
+          <h2>Case Dashboard</h2>
+          <p id="userEmail"></p>
         </div>
-      </header>
+        <span class="live-label">● PRIVATE WORKSPACE</span>
+      </div>
 
-      <section class="view active" id="view-dashboard">
-        <div class="page-heading">
-          <div><p class="eyebrow">MONDAY, 28 DECEMBER 2026</p><h1>Good evening, <span class="gradient-text">Guest</span></h1><p class="subheading">Here’s the latest pulse on your tracked matters.</p></div>
-          <button class="primary-btn" data-view="add"><i data-lucide="plus"></i> Add a case</button>
+      <div class="stats">
+        <div class="stat-card">
+          <span>Total cases</span>
+          <strong id="totalCases">0</strong>
         </div>
-        <div class="hero-banner">
-          <div class="hero-copy"><span class="live-tag"><span class="pulse-dot"></span> TODAY'S HEARING RADAR</span><h2>Your courtroom, at a glance.</h2><p>Patna District Court · Courtroom 4 · <b>Item #13</b> currently running</p><button class="hero-link" data-view="radar">Open live radar <i data-lucide="arrow-up-right"></i></button></div>
-          <div class="hero-art"><img src="https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=900&q=85" alt="Classical courthouse architecture"></div>
-          <div class="hero-orb"></div>
+        <div class="stat-card">
+          <span>Pending</span>
+          <strong id="pendingCases">0</strong>
         </div>
-        <div class="kpi-grid">
-          <article class="kpi-card"><div class="kpi-top"><span>Total tracked cases</span><span class="kpi-icon indigo"><i data-lucide="folder-open"></i></span></div><strong id="kpi-total">04</strong><small><span class="trend-up">+2</span> this month</small></article>
-          <article class="kpi-card"><div class="kpi-top"><span>Upcoming hearings</span><span class="kpi-icon amber"><i data-lucide="calendar-clock"></i></span></div><strong id="kpi-upcoming">02</strong><small>Within next 7 days</small></article>
-          <article class="kpi-card"><div class="kpi-top"><span>New orders uploaded</span><span class="kpi-icon emerald"><i data-lucide="file-check-2"></i></span></div><strong id="kpi-orders">03</strong><small>Across tracked matters</small></article>
-          <article class="kpi-card"><div class="kpi-top"><span>Alerts today</span><span class="kpi-icon violet"><i data-lucide="bell-ring"></i></span></div><strong id="kpi-alerts">03</strong><small>Review your activity feed</small></article>
+        <div class="stat-card">
+          <span>Upcoming hearings</span>
+          <strong id="upcomingCases">0</strong>
         </div>
-        <div class="section-heading"><div><p class="eyebrow">YOUR PORTFOLIO</p><h2>Tracked cases</h2></div><button class="text-link" data-view="cases">View all cases <i data-lucide="arrow-right"></i></button></div>
-        <div class="filter-row" id="court-filters"><button class="filter-pill selected" data-filter="All">All <span>04</span></button><button class="filter-pill" data-filter="District">District</button><button class="filter-pill" data-filter="High Court">High Court</button><button class="filter-pill" data-filter="Supreme Court">Supreme Court</button><button class="filter-pill" data-filter="Tribunal">Tribunal</button></div>
-        <div class="case-grid" id="dashboard-cases"></div>
-        <p class="disclaimer">Demo workspace: case records, hearing status and order excerpts are illustrative sample data, not verified live court information.</p>
-      </section>
+      </div>
 
-      <section class="view" id="view-cases">
-        <div class="page-heading"><div><p class="eyebrow">CASE MANAGEMENT</p><h1>My <span class="gradient-text">Cases</span></h1><p class="subheading">Your tracked matters and their next milestones.</p></div><button class="primary-btn" data-view="add"><i data-lucide="plus"></i> Add case</button></div>
-        <div class="toolbar"><div class="search-box"><i data-lucide="search"></i><input id="case-search" placeholder="Search CNR, case number or party name…"></div><div class="segmented" id="case-filters"><button class="selected" data-filter="All">All</button><button data-filter="District">District</button><button data-filter="High Court">High Court</button><button data-filter="Supreme Court">Supreme Court</button><button data-filter="Tribunal">Tribunal</button></div></div>
-        <div class="case-grid" id="all-cases"></div>
-        <div class="advocate-only hidden" id="advocate-table-wrap"><div class="section-heading"><div><p class="eyebrow">ADVOCATE WORKSPACE</p><h2>Bulk case register</h2></div><span class="soft-chip">Client folders enabled</span></div><div class="table-wrap"><table><thead><tr><th>Case / CNR</th><th>Client / Parties</th><th>Court</th><th>Next hearing</th><th>Status</th></tr></thead><tbody id="advocate-table"></tbody></table></div></div>
-      </section>
-
-      <section class="view" id="view-add">
-        <div class="page-heading"><div><p class="eyebrow">QUICK CAPTURE</p><h1>Snap to <span class="gradient-text">Add</span></h1><p class="subheading">Capture a court notice or find a matter already in your workspace.</p></div></div>
-        <div class="add-tabs"><button class="add-tab selected" data-addtab="upload"><i data-lucide="scan-text"></i> Upload court notice</button><button class="add-tab" data-addtab="search"><i data-lucide="search"></i> Smart fuzzy search</button></div>
-        <div class="glass-card add-panel" id="add-upload">
-          <div class="upload-layout"><div class="upload-drop" id="drop-zone"><div class="upload-symbol"><i data-lucide="file-image"></i></div><h3>Drop a court notice here</h3><p>Choose a JPG or PNG image. This static demo shows a sample extraction flow.</p><label class="outline-btn">Choose image<input type="file" id="notice-file" accept="image/*" hidden></label><button class="sample-btn" id="sample-notice"><i data-lucide="sparkles"></i> Use sample court notice</button><img id="notice-preview" class="notice-preview hidden" alt="Selected court notice preview"></div>
-            <div class="extract-panel"><span class="soft-chip"><i data-lucide="scan"></i> OCR DEMO</span><h3>Review extracted details</h3><p class="muted">Sample extraction populates the form below. Verify all fields against the original notice before saving.</p><div class="field-grid"><label>CNR number<input id="new-cnr" maxlength="16" placeholder="BRPT010012342026"></label><label>Case number<input id="new-case" placeholder="Civil Suit No. 142/2026"></label><label class="span-two">Court name<input id="new-court" placeholder="Court / tribunal name"></label><label>Petitioner<input id="new-petitioner" placeholder="Petitioner name"></label><label>Respondent<input id="new-respondent" placeholder="Respondent name"></label><label>Next hearing<input id="new-date" type="date"></label><label>Case category<select id="new-category"><option>District</option><option>High Court</option><option>Supreme Court</option><option>Tribunal</option></select></label></div><button class="primary-btn full-btn" id="save-case"><i data-lucide="save"></i> Confirm & save case</button><p class="form-message" id="save-message"></p></div></div>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h2 id="formHeading">Add a case</h2>
+            <p>Enter your case information.</p>
+          </div>
         </div>
-        <div class="glass-card add-panel hidden" id="add-search"><div class="search-intro"><div class="upload-symbol"><i data-lucide="scan-search"></i></div><div><h3>Find a tracked case</h3><p class="muted">Search by CNR, case number, or either party. Partial words and minor typos are supported.</p></div></div><div class="search-box large-search"><i data-lucide="search"></i><input id="fuzzy-search" placeholder="Try “Kumar”, “BRPT0100…” or “Civil Suit 142”"></div><div id="fuzzy-results" class="result-list"><div class="empty-state">Start typing to search your saved cases.</div></div></div>
+
+        <form id="caseForm">
+          <input type="hidden" id="caseId">
+
+          <div class="form-grid">
+            <div>
+              <label for="title">Case title *</label>
+              <input id="title" required placeholder="ABC vs XYZ">
+            </div>
+
+            <div>
+              <label for="caseNumber">Case number *</label>
+              <input id="caseNumber" required placeholder="C.S. 123/2026">
+            </div>
+
+            <div>
+              <label for="court">Court *</label>
+              <input id="court" required placeholder="Patna District Court">
+            </div>
+
+            <div>
+              <label for="clientName">Client / party name</label>
+              <input id="clientName" placeholder="Optional">
+            </div>
+
+            <div>
+              <label for="hearingDate">Next hearing date</label>
+              <input id="hearingDate" type="date">
+            </div>
+
+            <div>
+              <label for="status">Case status</label>
+              <select id="status">
+                <option>Pending</option>
+                <option>In Progress</option>
+                <option>Disposed</option>
+                <option>On Hold</option>
+              </select>
+            </div>
+          </div>
+
+          <label for="notes">Notes</label>
+          <textarea id="notes" rows="3"
+            placeholder="Add case notes..."></textarea>
+
+          <div class="button-row">
+            <button id="saveBtn" type="submit">Save case</button>
+            <button id="cancelEditBtn" type="button"
+              class="secondary hidden">Cancel editing</button>
+          </div>
+
+          <p id="formMessage" class="message" aria-live="polite"></p>
+        </form>
       </section>
 
-      <section class="view" id="view-radar">
-        <div class="page-heading"><div><p class="eyebrow">COURTROOM LIVE VIEW · DEMO</p><h1>Hearing <span class="gradient-text">Radar</span></h1><p class="subheading">A local simulation of cause-list progress for your hearing day.</p></div><span class="live-tag"><span class="pulse-dot"></span> SIMULATED LIVE</span></div>
-        <div class="radar-layout"><div class="glass-card radar-main"><div class="radar-head"><div><span class="soft-chip">PATNA DISTRICT COURT</span><h2>Courtroom 4 · Daily Cause List</h2><p class="muted">Monday, 28 December 2026</p></div><div class="court-emblem"><i data-lucide="landmark"></i></div></div><div class="progress-area"><div class="progress-label"><span>Current running item</span><span>Today's list</span></div><div class="running-number"><strong id="running-item">13</strong><span>/ 42</span></div><div class="progress-track"><span id="progress-fill" style="width:31%"></span></div><div class="progress-caption"><span>Item 1</span><span>Item 42</span></div></div><div class="your-item"><div><span class="eyebrow">YOUR CASE</span><h3>Item <b>#18</b> · Civil Suit No. 142/2026</h3><p>Riya Sharma vs. State of Bihar</p></div><span class="item-distance" id="item-distance">5 items away</span></div><button class="primary-btn full-btn" id="advance-item"><i data-lucide="fast-forward"></i> Simulate live advance</button><p class="tiny-note">Simulation only. This is not an official cause list or live court feed.</p></div><div class="glass-card radar-side"><div class="section-heading"><div><p class="eyebrow">SESSION STATUS</p><h2>Today's board</h2></div><span class="status-badge status-active">In progress</span></div><div class="session-stat"><span>Cases listed</span><b>42</b></div><div class="session-stat"><span>Items completed</span><b id="completed-items">12</b></div><div class="session-stat"><span>Estimated position</span><b id="position-status">Approaching</b></div><div class="radar-tip"><i data-lucide="info"></i><p>Keep your documents ready and confirm the actual listing with the court registry or official eCourts source.</p></div></div></div>
-        <div class="section-heading"><div><p class="eyebrow">ADVOCATE MODE</p><h2>Daily cause-list view</h2></div></div><div class="glass-card cause-list"><div class="cause-row muted-row"><span>#16</span><div><b>Misc. Appeal 38/2024</b><small>For orders</small></div><span class="status-badge status-done">Heard</span></div><div class="cause-row muted-row"><span>#17</span><div><b>Cr. Misc. 891/2025</b><small>Fresh admission</small></div><span class="status-badge status-done">Heard</span></div><div class="cause-row highlighted-row"><span>#18</span><div><b>Civil Suit No. 142/2026</b><small>Riya Sharma vs. State of Bihar · Your tracked matter</small></div><span class="status-badge status-upcoming">Your case</span></div><div class="cause-row"><span>#19</span><div><b>Title Suit 209/2023</b><small>Evidence</small></div><span class="status-badge status-pending">Waiting</span></div></div>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h2>Your cases</h2>
+            <p>Records saved in your account.</p>
+          </div>
+        </div>
+
+        <input id="searchInput" type="search"
+          placeholder="Search title, case number or court...">
+
+        <div id="caseList" class="case-list">
+          <p class="muted">Loading cases...</p>
+        </div>
       </section>
+    </section>
+  </main>
 
-      <section class="view" id="view-alerts">
-        <div class="page-heading"><div><p class="eyebrow">ACTIVITY CENTRE</p><h1>Smart <span class="gradient-text">Alerts</span></h1><p class="subheading">A single feed for important changes across your matters.</p></div><button class="outline-btn" id="mark-read"><i data-lucide="check-check"></i> Mark all read</button></div>
-        <div class="alert-layout"><div><div class="section-heading"><div><h2>Recent activity</h2></div><span class="soft-chip" id="alert-total">3 updates</span></div><div class="alert-feed" id="alert-feed"></div></div><div class="glass-card settings-card"><div class="section-heading"><div><p class="eyebrow">DELIVERY PREFERENCES</p><h2>Alert channels</h2></div><i data-lucide="sliders-horizontal"></i></div><p class="muted">Preferences are saved on this device. External messages are not sent by this demo.</p><div class="toggle-row"><div class="toggle-icon"><i data-lucide="bell"></i></div><div><b>Push notifications</b><small>Browser notification preference</small></div><label class="switch"><input type="checkbox" id="toggle-push"><span></span></label></div><div class="toggle-row"><div class="toggle-icon"><i data-lucide="mail"></i></div><div><b>Email alerts</b><small>Hearing and order updates</small></div><label class="switch"><input type="checkbox" id="toggle-email"><span></span></label></div><div class="toggle-row"><div class="toggle-icon"><i data-lucide="message-circle"></i></div><div><b>WhatsApp alerts</b><small>Important date reminders</small></div><label class="switch"><input type="checkbox" id="toggle-whatsapp"><span></span></label></div><button class="outline-btn full-btn" id="save-alert-settings">Save alert preferences</button><p class="form-message" id="settings-message"></p></div></div>
-      </section>
+  <footer>
+    CasePulse · NyayTrack · Informational case management tool
+  </footer>
 
-      <section class="view" id="view-settings">
-        <div class="page-heading"><div><p class="eyebrow">PREFERENCES & PRIVACY</p><h1>Workspace <span class="gradient-text">Settings</span></h1><p class="subheading">Your information stays in this browser on this device.</p></div></div>
-        <div class="settings-grid"><div class="glass-card settings-card"><span class="soft-chip">LOCAL STORAGE</span><h2>Private by design</h2><p class="muted">Cases, notes, alert toggles and display preferences are stored in your browser's localStorage. Clearing browser data will remove this workspace.</p><div class="session-stat"><span>Saved cases</span><b id="settings-case-count">4</b></div><div class="session-stat"><span>Last local sync</span><b id="settings-sync-time">—</b></div><button class="primary-btn full-btn" id="auto-sync"><i data-lucide="refresh-cw"></i> Run Auto-Sync Now</button><p class="form-message" id="sync-message"></p></div><div class="glass-card settings-card"><span class="soft-chip">DATA CONTROLS</span><h2>Export your workspace</h2><p class="muted">Download a JSON backup of saved case details, notes and alert preferences.</p><button class="outline-btn full-btn" id="export-data"><i data-lucide="download"></i> Export local data</button><button class="danger-btn full-btn" id="reset-data"><i data-lucide="rotate-ccw"></i> Restore demo data</button></div></div>
-        <div class="legal-note"><i data-lucide="alert-triangle"></i><p><b>Important:</b> CasePulse is a personal organization demo, not a law firm, legal representative, official court service or source of legal advice. Verify case status, cause lists, orders and deadlines through official court sources and consult a qualified advocate for legal advice.</p></div>
-      </section>
-    </main>
-  </div>
-
-  <nav class="mobile-nav" aria-label="Mobile navigation"><button class="active" data-view="dashboard"><i data-lucide="layout-dashboard"></i><small>Home</small></button><button data-view="cases"><i data-lucide="folder-kanban"></i><small>Cases</small></button><button data-view="add"><i data-lucide="scan-line"></i><small>Add</small></button><button data-view="radar"><i data-lucide="radar"></i><small>Radar</small></button><button data-view="alerts"><i data-lucide="bell"></i><small>Alerts</small></button></nav>
-
-  <div class="modal-backdrop hidden" id="case-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="case-modal glass-panel"><div class="modal-header"><div><span class="eyebrow">UNIFIED CASE FILE</span><h2 id="modal-title">Case details</h2></div><button class="icon-btn" id="close-modal" aria-label="Close"><i data-lucide="x"></i></button></div><div id="modal-content"></div></div></div>
-  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
