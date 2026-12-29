@@ -5,8 +5,8 @@ import { createClient } from
 // 1. SUPABASE CONFIGURATION
 // ==================================
 
-const SUPABASE_URL = https://haulepeegafwjhvrdfuk.supabase.co/rest/v1/
-const SUPABASE_KEY = sb_publishable_EN1x9VcREqtiiDwN0gFUqA_CN5IgLIA
+const SUPABASE_URL = "https://haulepeegafwjhvrdfuk.supabase.co/rest/v1/";
+const SUPABASE_KEY = "sb_publishable_EN1x9VcREqtiiDwN0gFUqA_CN5IgLIA";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
