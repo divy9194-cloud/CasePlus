@@ -154,10 +154,8 @@ async function generateHearingReminders() {
         reminderDay.getDate() - days
       );
 
-      // Do not create reminders for dates already past.
       if (reminderDay < today) continue;
 
-      // Reminder time: 9 AM India time.
       const reminderDate = new Date(
         `${reminderDay.toISOString().slice(0, 10)}T03:30:00.000Z`
       );
@@ -408,6 +406,7 @@ async function showDashboard(user) {
     user.email || "Signed-in user";
 
   createReminderPanel();
+  createDocumentPanel();
 
   await loadCases();
 }
@@ -479,7 +478,6 @@ async function loadCases() {
   renderCases();
   updateStats();
 
-  // Create and load hearing reminders.
   await generateHearingReminders();
   await loadHearingReminders();
 }
@@ -859,3 +857,340 @@ async function initialise() {
 }
 
 initialise();
+
+// =====================================
+// 18. CASEPULSE DOCUMENT OCR
+// =====================================
+
+function loadExternalScript(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(
+      `script[src="${src}"]`
+    );
+
+    if (existing) {
+      if (existing.dataset.loaded === "true") {
+        resolve();
+      } else {
+        existing.addEventListener(
+          "load", resolve, { once: true }
+        );
+        existing.addEventListener(
+          "error", reject, { once: true }
+        );
+      }
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = src;
+
+    script.onload = () => {
+      script.dataset.loaded = "true";
+      resolve();
+    };
+
+    script.onerror = () => reject(
+      new Error("Could not load a required document-reading library.")
+    );
+
+    document.head.appendChild(script);
+  });
+}
+
+// =====================================
+// 19. OCR PANEL
+// =====================================
+
+function createDocumentPanel() {
+  if (!dashboard || $("documentOcrPanel")) return;
+
+  const panel = document.createElement("section");
+
+  panel.id = "documentOcrPanel";
+  panel.className = "case-card";
+
+  panel.innerHTML = `
+    <h2>Document OCR</h2>
+
+    <p class="muted">
+      Upload a PDF or image to extract readable text.
+      Supported formats: PDF, JPG and PNG. Maximum size: 10 MB.
+    </p>
+
+    <label for="ocrFile">Choose a document</label>
+
+    <input
+      id="ocrFile"
+      type="file"
+      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+    />
+
+    <button type="button" id="ocrUploadBtn">
+      Upload and Extract Text
+    </button>
+
+    <p id="ocrStatus" class="muted" aria-live="polite">
+      Your document will be stored in your private Supabase bucket.
+    </p>
+
+    <label for="ocrResult">Extracted text</label>
+
+    <textarea
+      id="ocrResult"
+      rows="12"
+      placeholder="Extracted document text will appear here..."
+      style="width:100%;margin-top:8px;"
+    ></textarea>
+
+    <button type="button" id="ocrCopyBtn" class="secondary">
+      Copy Extracted Text
+    </button>
+  `;
+
+  dashboard.prepend(panel);
+
+  $("ocrUploadBtn").addEventListener(
+    "click",
+    processOcrDocument
+  );
+
+  $("ocrCopyBtn").addEventListener("click", async () => {
+    const text = $("ocrResult").value;
+
+    if (!text.trim()) {
+      message(
+        $("ocrStatus"),
+        "There is no extracted text to copy.",
+        true
+      );
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+
+      message(
+        $("ocrStatus"),
+        "Extracted text copied."
+      );
+
+    } catch (error) {
+      $("ocrResult").focus();
+      $("ocrResult").select();
+
+      message(
+        $("ocrStatus"),
+        "Automatic copying is unavailable. Copy the selected text manually."
+      );
+    }
+  });
+}
+
+// =====================================
+// 20. OCR PROCESSING
+// =====================================
+
+async function processOcrDocument() {
+  const fileInput = $("ocrFile");
+  const status = $("ocrStatus");
+  const output = $("ocrResult");
+  const button = $("ocrUploadBtn");
+
+  const file = fileInput?.files?.[0];
+
+  if (!currentUser) {
+    message(status, "Please log in first.", true);
+    return;
+  }
+
+  if (!file) {
+    message(
+      status,
+      "Please select a PDF, JPG or PNG file.",
+      true
+    );
+    return;
+  }
+
+  const allowedTypes = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png"
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    message(
+      status,
+      "Only PDF, JPG and PNG files are supported.",
+      true
+    );
+    return;
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    message(
+      status,
+      "The file is larger than the 10 MB limit.",
+      true
+    );
+    return;
+  }
+
+  setBusy(button, true, "Processing...");
+  output.value = "";
+
+  let worker = null;
+
+  try {
+    message(
+      status,
+      "Uploading document to your private storage..."
+    );
+
+    const safeName = file.name.replace(
+      /[^a-zA-Z0-9._-]/g,
+      "_"
+    );
+
+    const filePath =
+      `${currentUser.id}/${crypto.randomUUID()}-${safeName}`;
+
+    const { error: uploadError } = await supabase
+      .storage
+      .from("case-documents")
+      .upload(filePath, file, {
+        upsert: false,
+        contentType: file.type
+      });
+
+    if (uploadError) throw uploadError;
+
+    message(
+      status,
+      "Loading document recognition tools..."
+    );
+
+    await loadExternalScript(
+      "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
+    );
+
+    if (!window.Tesseract) {
+      throw new Error("The OCR library did not load.");
+    }
+
+    worker = await window.Tesseract.createWorker("eng+hin");
+
+    let extractedText = "";
+
+    if (file.type === "application/pdf") {
+      await loadExternalScript(
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
+      );
+
+      if (!window.pdfjsLib) {
+        throw new Error("The PDF reader did not load.");
+      }
+
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+      const buffer = await file.arrayBuffer();
+
+      const pdf = await window.pdfjsLib.getDocument({
+        data: new Uint8Array(buffer)
+      }).promise;
+
+      if (pdf.numPages > 10) {
+        throw new Error(
+          "This first version supports PDFs with up to 10 pages."
+        );
+      }
+
+      for (
+        let pageNumber = 1;
+        pageNumber <= pdf.numPages;
+        pageNumber++
+      ) {
+        message(
+          status,
+          `Recognising text on PDF page ${pageNumber} of ${pdf.numPages}...`
+        );
+
+        const page = await pdf.getPage(pageNumber);
+
+        const viewport = page.getViewport({
+          scale: 1.5
+        });
+
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          throw new Error(
+            "Could not prepare the PDF page for OCR."
+          );
+        }
+
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        await page.render({
+          canvasContext: context,
+          viewport
+        }).promise;
+
+        const result = await worker.recognize(canvas);
+
+        extractedText +=
+          `\n\n--- Page ${pageNumber} ---\n\n` +
+          result.data.text;
+
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+
+    } else {
+      message(
+        status,
+        "Recognising text in the image..."
+      );
+
+      const result = await worker.recognize(file);
+
+      extractedText = result.data.text;
+    }
+
+    output.value = extractedText.trim();
+
+    message(
+      status,
+      output.value
+        ? "Text extraction completed. Review the result for recognition errors."
+        : "Processing finished, but no readable text was detected."
+    );
+
+  } catch (error) {
+    console.error("CasePulse OCR error:", error);
+
+    message(
+      status,
+      "OCR failed: " + (error.message || "Unknown error"),
+      true
+    );
+
+  } finally {
+    if (worker) {
+      try {
+        await worker.terminate();
+      } catch (cleanupError) {
+        console.warn(
+          "Could not close OCR worker:",
+          cleanupError
+        );
+      }
+    }
+
+    setBusy(button, false);
+  }
+}
