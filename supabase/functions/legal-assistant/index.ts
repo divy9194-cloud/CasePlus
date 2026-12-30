@@ -6,11 +6,13 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
+type ChatMessage = {
+  role: string;
+  content?: string;
+  text?: string;
+};
 
+Deno.serve(async (req: Request) => {
   const jsonResponse = (data: unknown, status = 200) =>
     new Response(JSON.stringify(data), {
       status,
@@ -20,71 +22,100 @@ Deno.serve(async (req: Request) => {
       },
     });
 
-  try {
-    if (req.method !== "POST") {
-      return jsonResponse({ error: "Method not allowed" }, 405);
-    }
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
 
-    // Read request from CasePulse
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+
+  try {
     const body = await req.json();
 
-    // Accept either messages or a single message
-    let incoming = Array.isArray(body.messages)
+    let incoming: ChatMessage[] = Array.isArray(body.messages)
       ? body.messages
       : [];
 
     if (incoming.length === 0 && body.message) {
-      incoming = [{ role: "user", content: body.message }];
+      incoming = [{
+        role: "user",
+        content: String(body.message),
+      }];
     }
 
-    // Accept both content and text formats
+    // Keep recent messages and limit their size.
     const messages = incoming
-      .map((item: any) => ({
-        role: item?.role === "assistant" || item?.role === "model"
-          ? "model"
-          : "user",
-        text: String(
-          item?.content ?? item?.text ?? ""
-        ).trim(),
+      .slice(-12)
+      .map((item) => ({
+        role:
+          item?.role === "assistant" || item?.role === "model"
+            ? "model"
+            : "user",
+        text: String(item?.content ?? item?.text ?? "")
+          .trim()
+          .slice(0, 6000),
       }))
-      .filter((item: any) => item.text.length > 0);
+      .filter((item) => item.text.length > 0);
 
     if (messages.length === 0) {
       return jsonResponse({
-        error: "No valid messages were provided.",
-        hint: "Send messages with role and content or text fields.",
+        error: "Please send a valid message.",
       }, 400);
     }
 
     const apiKey = Deno.env.get("GEMINI_API_KEY");
+
     const model =
-      Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+      Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
 
     if (!apiKey) {
-      console.error("GEMINI_API_KEY is missing.");
       return jsonResponse({
         error: "AI configuration is incomplete. Check server secrets.",
       }, 500);
     }
 
-    const contents = messages.map((item: any) => ({
+    const systemInstruction = `
+You are CasePulse AI, an Indian legal information assistant.
+
+YOUR RESPONSIBILITIES:
+1. Explain Indian legal concepts and procedures in simple language.
+2. Support English and Hindi.
+3. Help users understand general court procedures and legal terminology.
+4. Help users prepare questions to discuss with a qualified lawyer.
+5. When relevant, use Google Search results to find current information.
+
+LEGAL ACCURACY:
+- Never invent judgments, case names, citations, court orders,
+  statutory sections, dates or legal quotations.
+- Never claim that a source or judgment is verified unless
+  the available source actually supports that claim.
+- Clearly distinguish general explanations from information
+  supported by search results.
+- Prefer official Supreme Court, High Court and eCourts sources
+  when discussing court records or judgments.
+- Indian Kanoon may be useful for legal research, but users
+  should cross-check important information against official sources.
+- If a source cannot be found, say so.
+- Never pretend to have accessed a private court database.
+
+SAFETY AND PRIVACY:
+- Do not request passwords, API keys or confidential personal data.
+- Do not ask users to upload private client documents.
+- Do not claim to be a lawyer.
+- Explain that your answers are general legal information,
+  not a substitute for advice from a qualified advocate.
+
+RESPONSE STYLE:
+- Use headings and bullet points when helpful.
+- Explain difficult legal terms simply.
+- Never make up a source to make an answer look complete.
+`;
+
+    const contents = messages.map((item) => ({
       role: item.role,
       parts: [{ text: item.text }],
     }));
-
-    const systemInstruction = `
-You are CasePulse AI, a general Indian legal information assistant.
-
-Explain legal concepts, court procedures and general hearing preparation.
-You may answer in English or Hindi according to the user's language.
-
-Do not claim to be a lawyer.
-Do not invent judgments, statutes, legal sections or citations.
-Clearly distinguish verified sources from unverified information.
-Encourage users to verify important legal information with official sources
-or a qualified legal professional.
-Do not request passwords or confidential case information.
-`;
 
     const geminiUrl =
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -100,9 +131,14 @@ Do not request passwords or confidential case information.
           parts: [{ text: systemInstruction }],
         },
         contents,
+        tools: [
+          {
+            googleSearchRetrieval: {},
+          },
+        ],
         generationConfig: {
-          temperature: 0.4,
-          maxOutputTokens: 1500,
+          temperature: 0.3,
+          maxOutputTokens: 1800,
         },
       }),
     });
@@ -113,29 +149,88 @@ Do not request passwords or confidential case information.
       console.error(
         "Gemini API error:",
         geminiResponse.status,
-        JSON.stringify(result)
+        JSON.stringify(result),
       );
 
       return jsonResponse({
         error: "Gemini could not generate a response.",
         providerStatus: geminiResponse.status,
-        details: result?.error?.message || "Check Gemini configuration."
+        details:
+          result?.error?.message || "Check Gemini configuration.",
       }, 502);
     }
 
-    const reply = result?.candidates?.[0]?.content?.parts
-      ?.map((part: any) => part.text || "")
+    const candidate = result?.candidates?.[0];
+
+    const reply = candidate?.content?.parts
+      ?.map((part: { text?: string }) => part.text || "")
       .join("")
       .trim();
 
     if (!reply) {
-      console.error("Gemini returned no text.");
       return jsonResponse({
-        error: "The AI returned an empty response."
+        error: "The AI returned an empty response.",
       }, 502);
     }
 
-    return jsonResponse({ reply });
+    // Extract source links returned by Google's grounding metadata.
+    const groundingChunks =
+      candidate?.groundingMetadata?.groundingChunks || [];
+
+    const sourceMap = new Map<
+      string,
+      { title: string; url: string }
+    >();
+
+    for (const chunk of groundingChunks) {
+      const web = chunk?.web;
+
+      if (
+        web?.uri &&
+        typeof web.uri === "string" &&
+        web.uri.startsWith("https://")
+      ) {
+        sourceMap.set(web.uri, {
+          title: String(web.title || "Search source"),
+          url: web.uri,
+        });
+      }
+    }
+
+    const sources = Array.from(sourceMap.values());
+
+    const searchQueries =
+      candidate?.groundingMetadata?.webSearchQueries || [];
+
+    const grounded = sources.length > 0;
+
+    // Append links so they are visible even in a basic chat interface.
+    let finalReply = reply;
+
+    if (grounded) {
+      finalReply += "\n\nSources found through Google Search:\n";
+
+      sources.forEach((source, index) => {
+        finalReply +=
+          `\n${index + 1}. ${source.title}\n${source.url}\n`;
+      });
+
+      finalReply +=
+        "\nPlease check important legal information against official court sources.";
+    } else {
+      finalReply +=
+        "\n\nNo source links were returned for this response. " +
+        "Please independently verify important legal information.";
+    }
+
+    return jsonResponse({
+      reply: finalReply,
+      sources,
+      grounded,
+      searchQueries,
+      disclaimer:
+        "General legal information only. Not a substitute for advice from a qualified advocate.",
+    });
 
   } catch (error) {
     console.error("CasePulse AI error:", error);
