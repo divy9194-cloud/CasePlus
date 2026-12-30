@@ -39,6 +39,7 @@ let busy = false;
 // =====================================
 
 function message(element, text, error = false) {
+  if (!element) return;
   element.textContent = text;
   element.classList.toggle("error", error);
 }
@@ -66,7 +67,10 @@ function formatDate(value) {
 }
 
 function setBusy(button, state, label) {
+  if (!button) return;
+
   button.disabled = state;
+
   if (state) {
     button.dataset.originalText = button.textContent;
     button.textContent = label;
@@ -77,7 +81,237 @@ function setBusy(button, state, label) {
 }
 
 // =====================================
-// 4. LOGIN AND ACCOUNT CREATION
+// 4. HEARING REMINDER INTERFACE
+// =====================================
+
+function createReminderPanel() {
+  if ($("hearingReminderPanel")) return;
+
+  const panel = document.createElement("section");
+
+  panel.id = "hearingReminderPanel";
+  panel.className = "case-card";
+
+  panel.innerHTML = `
+    <div class="case-top">
+      <div>
+        <h2>Hearing Notifications</h2>
+        <p class="muted">
+          Upcoming hearing reminders for your cases.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="secondary"
+        id="refreshRemindersBtn">
+        Refresh
+      </button>
+    </div>
+
+    <div id="hearingReminderList">
+      <p class="muted">Loading reminders...</p>
+    </div>
+  `;
+
+  dashboard.prepend(panel);
+
+  $("refreshRemindersBtn").addEventListener(
+    "click",
+    refreshHearingReminders
+  );
+}
+
+// =====================================
+// 5. CREATE REMINDER RECORDS
+// =====================================
+
+async function generateHearingReminders() {
+  if (!currentUser) return;
+
+  const activeCases = cases.filter(item =>
+    item.next_hearing &&
+    item.status !== "Disposed"
+  );
+
+  const reminderRecords = [];
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  for (const item of activeCases) {
+    const hearing = new Date(
+      `${item.next_hearing}T00:00:00`
+    );
+
+    if (Number.isNaN(hearing.getTime())) continue;
+
+    const daysBefore = [7, 1, 0];
+
+    for (const days of daysBefore) {
+      const reminderDay = new Date(hearing);
+      reminderDay.setDate(
+        reminderDay.getDate() - days
+      );
+
+      // Do not create reminders for dates already past.
+      if (reminderDay < today) continue;
+
+      // Reminder time: 9 AM India time.
+      const reminderDate = new Date(
+        `${reminderDay.toISOString().slice(0, 10)}T03:30:00.000Z`
+      );
+
+      reminderRecords.push({
+        user_id: currentUser.id,
+        case_id: item.id,
+        hearing_date: item.next_hearing,
+        reminder_date: reminderDate.toISOString(),
+        notification_type: "in_app",
+        status: "pending"
+      });
+    }
+  }
+
+  if (!reminderRecords.length) return;
+
+  const { error } = await supabase
+    .from("hearing_notifications")
+    .upsert(reminderRecords, {
+      onConflict:
+        "case_id,hearing_date,reminder_date,notification_type",
+      ignoreDuplicates: true
+    });
+
+  if (error) {
+    console.error(
+      "Could not create hearing reminders:",
+      error.message
+    );
+  }
+}
+
+// =====================================
+// 6. LOAD AND DISPLAY REMINDERS
+// =====================================
+
+async function loadHearingReminders() {
+  const list = $("hearingReminderList");
+
+  if (!list || !currentUser) return;
+
+  list.innerHTML =
+    '<p class="muted">Loading hearing reminders...</p>';
+
+  const { data, error } = await supabase
+    .from("hearing_notifications")
+    .select("*")
+    .eq("user_id", currentUser.id)
+    .eq("notification_type", "in_app")
+    .eq("status", "pending")
+    .order("reminder_date", { ascending: true });
+
+  if (error) {
+    list.innerHTML = `
+      <p class="error">
+        Could not load reminders: ${escapeHTML(error.message)}
+      </p>
+    `;
+    return;
+  }
+
+  const now = new Date();
+
+  const due = (data || []).filter(item =>
+    new Date(item.reminder_date) <= now
+  );
+
+  const upcoming = (data || []).filter(item =>
+    new Date(item.reminder_date) > now
+  );
+
+  if (!due.length && !upcoming.length) {
+    list.innerHTML =
+      '<p class="muted">No hearing reminders yet. Add a future hearing date to a case.</p>';
+    return;
+  }
+
+  const renderReminder = item => {
+    const relatedCase = cases.find(
+      record => record.id === item.case_id
+    );
+
+    const hearing = new Date(
+      `${item.hearing_date}T00:00:00`
+    );
+
+    const daysLeft = Math.round(
+      (hearing - new Date(
+        `${new Date().toISOString().slice(0, 10)}T00:00:00`
+      )) / 86400000
+    );
+
+    let label = "Hearing reminder";
+
+    if (daysLeft === 0) {
+      label = "Hearing is today";
+    } else if (daysLeft === 1) {
+      label = "Hearing is tomorrow";
+    } else if (daysLeft > 1) {
+      label = `Hearing in ${daysLeft} days`;
+    }
+
+    return `
+      <article class="case-card">
+        <h3>${escapeHTML(
+          relatedCase?.title || "Case"
+        )}</h3>
+
+        <p>${escapeHTML(label)}</p>
+
+        <p class="case-meta">
+          Court: ${escapeHTML(
+            relatedCase?.court || "Not specified"
+          )}
+          <br>
+          Hearing date: ${escapeHTML(
+            formatDate(item.hearing_date)
+          )}
+        </p>
+      </article>
+    `;
+  };
+
+  list.innerHTML = `
+    ${due.length ? `
+      <h3>Due reminders</h3>
+      ${due.map(renderReminder).join("")}
+    ` : ""}
+
+    ${upcoming.length ? `
+      <h3>Upcoming reminders</h3>
+      ${upcoming.map(renderReminder).join("")}
+    ` : ""}
+  `;
+}
+
+async function refreshHearingReminders() {
+  if (!currentUser) return;
+
+  const button = $("refreshRemindersBtn");
+
+  setBusy(button, true, "Refreshing...");
+
+  try {
+    await generateHearingReminders();
+    await loadHearingReminders();
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+// =====================================
+// 7. LOGIN AND ACCOUNT CREATION
 // =====================================
 
 authForm.addEventListener("submit", async event => {
@@ -88,7 +322,8 @@ authForm.addEventListener("submit", async event => {
   const button = $("loginBtn");
 
   if (!email || !password) {
-    message($("authMessage"), "Enter your email and password.", true);
+    message($("authMessage"),
+      "Enter your email and password.", true);
     return;
   }
 
@@ -105,8 +340,10 @@ authForm.addEventListener("submit", async event => {
 
     await showDashboard(data.session.user);
     message($("authMessage"), "");
+
   } catch (error) {
     message($("authMessage"), error.message, true);
+
   } finally {
     setBusy(button, false);
   }
@@ -129,39 +366,48 @@ $("signupBtn").addEventListener("click", async () => {
   setBusy(button, true, "Creating account...");
 
   try {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password
-    });
+    const { data, error } =
+      await supabase.auth.signUp({
+        email,
+        password
+      });
 
     if (error) throw error;
 
     if (data.session?.user) {
       await showDashboard(data.session.user);
-      message($("authMessage"), "Account created successfully.");
+      message($("authMessage"),
+        "Account created successfully.");
     } else {
       message(
         $("authMessage"),
         "Account created. Check your email to confirm it, then log in."
       );
     }
+
   } catch (error) {
     message($("authMessage"), error.message, true);
+
   } finally {
     setBusy(button, false);
   }
 });
 
 // =====================================
-// 5. SESSION AND DASHBOARD
+// 8. SESSION AND DASHBOARD
 // =====================================
 
 async function showDashboard(user) {
   currentUser = user;
+
   authSection.classList.add("hidden");
   dashboard.classList.remove("hidden");
+
   $("logoutBtn").classList.remove("hidden");
-  $("userEmail").textContent = user.email || "Signed-in user";
+  $("userEmail").textContent =
+    user.email || "Signed-in user";
+
+  createReminderPanel();
 
   await loadCases();
 }
@@ -173,10 +419,12 @@ function showLogin() {
 
   authSection.classList.remove("hidden");
   dashboard.classList.add("hidden");
+
   $("logoutBtn").classList.add("hidden");
 
   caseList.innerHTML = "";
   chatMessages.innerHTML = "";
+
   caseForm.reset();
   $("caseId").value = "";
 }
@@ -192,8 +440,6 @@ $("logoutBtn").addEventListener("click", async () => {
   showLogin();
 });
 
-// Listen for auth changes without doing async work
-// directly inside the Supabase callback.
 supabase.auth.onAuthStateChange((_event, session) => {
   setTimeout(async () => {
     if (session?.user) {
@@ -207,7 +453,7 @@ supabase.auth.onAuthStateChange((_event, session) => {
 });
 
 // =====================================
-// 6. LOAD CASES
+// 9. LOAD CASES
 // =====================================
 
 async function loadCases() {
@@ -229,12 +475,17 @@ async function loadCases() {
   }
 
   cases = data || [];
+
   renderCases();
   updateStats();
+
+  // Create and load hearing reminders.
+  await generateHearingReminders();
+  await loadHearingReminders();
 }
 
 // =====================================
-// 7. DASHBOARD STATISTICS
+// 10. DASHBOARD STATISTICS
 // =====================================
 
 function updateStats() {
@@ -250,7 +501,9 @@ function updateStats() {
       return false;
     }
 
-    return new Date(`${item.next_hearing}T00:00:00`) >= today;
+    return new Date(
+      `${item.next_hearing}T00:00:00`
+    ) >= today;
   }).length;
 
   $("totalCases").textContent = cases.length;
@@ -259,7 +512,7 @@ function updateStats() {
 }
 
 // =====================================
-// 8. DISPLAY CASES
+// 11. DISPLAY CASES
 // =====================================
 
 function renderCases() {
@@ -290,6 +543,7 @@ function renderCases() {
       <div class="case-top">
         <div>
           <h3>${escapeHTML(item.title)}</h3>
+
           <div class="case-meta">
             Case number: ${escapeHTML(item.case_number)}<br>
             CNR: ${escapeHTML(item.cnr_number || "Not entered")}<br>
@@ -298,7 +552,10 @@ function renderCases() {
             Next hearing: ${escapeHTML(formatDate(item.next_hearing))}
           </div>
         </div>
-        <span class="status">${escapeHTML(item.status)}</span>
+
+        <span class="status">
+          ${escapeHTML(item.status)}
+        </span>
       </div>
 
       ${item.notes ? `
@@ -309,6 +566,7 @@ function renderCases() {
         <button class="secondary"
           data-action="edit"
           data-id="${escapeHTML(item.id)}">Edit</button>
+
         <button class="delete-btn"
           data-action="delete"
           data-id="${escapeHTML(item.id)}">Delete</button>
@@ -320,7 +578,7 @@ function renderCases() {
 searchInput.addEventListener("input", renderCases);
 
 // =====================================
-// 9. ADD AND UPDATE CASE
+// 12. ADD AND UPDATE CASE
 // =====================================
 
 caseForm.addEventListener("submit", async event => {
@@ -342,8 +600,11 @@ caseForm.addEventListener("submit", async event => {
     updated_at: new Date().toISOString()
   };
 
-  if (!record.title || !record.case_number || !record.court) {
-    message($("formMessage"), "Complete the required fields.", true);
+  if (!record.title ||
+      !record.case_number ||
+      !record.court) {
+    message($("formMessage"),
+      "Complete the required fields.", true);
     return;
   }
 
@@ -372,20 +633,25 @@ caseForm.addEventListener("submit", async event => {
 
     caseForm.reset();
     $("caseId").value = "";
+
     $("formHeading").textContent = "Add a case";
     $("cancelEditBtn").classList.add("hidden");
 
-    message($("formMessage"), "Case saved successfully.");
+    message($("formMessage"),
+      "Case saved successfully.");
+
     await loadCases();
+
   } catch (error) {
     message($("formMessage"), error.message, true);
+
   } finally {
     setBusy(button, false);
   }
 });
 
 // =====================================
-// 10. EDIT CASE
+// 13. EDIT CASE
 // =====================================
 
 function editCase(id) {
@@ -412,7 +678,7 @@ function editCase(id) {
 }
 
 // =====================================
-// 11. DELETE CASE
+// 14. DELETE CASE
 // =====================================
 
 async function deleteCase(id) {
@@ -446,23 +712,27 @@ caseList.addEventListener("click", event => {
 });
 
 // =====================================
-// 12. CANCEL EDIT
+// 15. CANCEL EDIT
 // =====================================
 
 $("cancelEditBtn").addEventListener("click", () => {
   caseForm.reset();
+
   $("caseId").value = "";
   $("formHeading").textContent = "Add a case";
+
   $("cancelEditBtn").classList.add("hidden");
+
   message($("formMessage"), "");
 });
 
 // =====================================
-// 13. AI ASSISTANT
+// 16. AI ASSISTANT
 // =====================================
 
 function addChatBubble(text, sender) {
   const bubble = document.createElement("div");
+
   bubble.className = `chat-bubble ${sender}`;
   bubble.textContent = text;
 
@@ -483,40 +753,47 @@ chatForm.addEventListener("submit", async event => {
   if (!question) return;
 
   if (question.length > 1500) {
-    message($("chatMessage"), "Please keep your question shorter.", true);
+    message($("chatMessage"),
+      "Please keep your question shorter.", true);
     return;
   }
 
   busy = true;
   $("chatSendBtn").disabled = true;
+
   message($("chatMessage"), "");
 
   addChatBubble(question, "user");
   input.value = "";
 
-  const thinking = addChatBubble("Thinking...", "assistant");
+  const thinking = addChatBubble(
+    "Thinking...", "assistant"
+  );
 
   chatHistory.push({
     role: "user",
     text: question
   });
 
-  // Keep only the most recent 10 messages.
   chatHistory = chatHistory.slice(-10);
 
   try {
-    const { data, error } = await supabase.functions.invoke(
-      "legal-assistant",
-      {
-        body: {
-          messages: chatHistory
+    const { data, error } =
+      await supabase.functions.invoke(
+        "legal-assistant",
+        {
+          body: {
+            messages: chatHistory
+          }
         }
-      }
-    );
+      );
 
     if (error) throw error;
+
     if (!data?.reply) {
-      throw new Error("The assistant returned an empty response.");
+      throw new Error(
+        "The assistant returned an empty response."
+      );
     }
 
     thinking.textContent = data.reply;
@@ -527,28 +804,34 @@ chatForm.addEventListener("submit", async event => {
     });
 
     chatHistory = chatHistory.slice(-10);
+
   } catch (error) {
     thinking.textContent =
-      "I couldn't connect to the AI assistant. Check that the Edge Function and its API key are configured. Error: " +
+      "I couldn't connect to the AI assistant. Error: " +
       error.message;
 
     chatHistory.pop();
-    message($("chatMessage"), "Assistant connection failed.", true);
+
+    message($("chatMessage"),
+      "Assistant connection failed.", true);
+
   } finally {
     busy = false;
     $("chatSendBtn").disabled = false;
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    chatMessages.scrollTop =
+      chatMessages.scrollHeight;
   }
 });
 
 // =====================================
-// 14. START APPLICATION
+// 17. START APPLICATION
 // =====================================
 
 async function initialise() {
   if (
     SUPABASE_URL.includes("YOUR_SUPABASE") ||
-    SUPABASE_KEY.includes("PASTE_YOUR")
+    SUPABASE_KEY.includes("YOUR_SUPABASE")
   ) {
     message(
       $("authMessage"),
@@ -559,7 +842,8 @@ async function initialise() {
   }
 
   try {
-    const { data, error } = await supabase.auth.getSession();
+    const { data, error } =
+      await supabase.auth.getSession();
 
     if (error) throw error;
 
@@ -568,6 +852,7 @@ async function initialise() {
     } else {
       showLogin();
     }
+
   } catch (error) {
     message($("authMessage"), error.message, true);
   }
