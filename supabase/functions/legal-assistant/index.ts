@@ -6,154 +6,145 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SYSTEM_INSTRUCTION = `
-You are CasePulse AI, an Indian legal information assistant.
-
-Your responsibilities:
-1. Explain Indian laws and legal procedures in simple language.
-2. Help users understand court cases and legal terminology.
-3. Explain the meaning of CNR numbers and case status.
-4. Help users prepare questions for their advocate.
-5. Support English and Hindi.
-6. Give clear, structured and practical explanations.
-
-Important rules:
-- You are an AI legal information assistant, not a lawyer.
-- Never claim to represent a lawyer or court.
-- Never invent court judgments, citations, laws or case status.
-- Clearly distinguish general legal information from verified facts.
-- Recommend checking current information through official government sources.
-- Do not request passwords, API keys or confidential case documents.
-- Do not guarantee legal outcomes.
-`;
-
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
-  if (req.method !== "POST") {
-    return new Response(
-      JSON.stringify({ error: "Method not allowed" }),
-      {
-        status: 405,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json",
-        },
+  const jsonResponse = (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json",
       },
-    );
-  }
+    });
 
   try {
-    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-    const GEMINI_MODEL =
+    if (req.method !== "POST") {
+      return jsonResponse({ error: "Method not allowed" }, 405);
+    }
+
+    // Read request from CasePulse
+    const body = await req.json();
+
+    // Accept either messages or a single message
+    let incoming = Array.isArray(body.messages)
+      ? body.messages
+      : [];
+
+    if (incoming.length === 0 && body.message) {
+      incoming = [{ role: "user", content: body.message }];
+    }
+
+    // Accept both content and text formats
+    const messages = incoming
+      .map((item: any) => ({
+        role: item?.role === "assistant" || item?.role === "model"
+          ? "model"
+          : "user",
+        text: String(
+          item?.content ?? item?.text ?? ""
+        ).trim(),
+      }))
+      .filter((item: any) => item.text.length > 0);
+
+    if (messages.length === 0) {
+      return jsonResponse({
+        error: "No valid messages were provided.",
+        hint: "Send messages with role and content or text fields.",
+      }, 400);
+    }
+
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    const model =
       Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
 
-    if (!GEMINI_API_KEY) {
-      throw new Error("GEMINI_API_KEY is not configured.");
+    if (!apiKey) {
+      console.error("GEMINI_API_KEY is missing.");
+      return jsonResponse({
+        error: "AI configuration is incomplete. Check server secrets.",
+      }, 500);
     }
 
-    const body = await req.json();
-    const messages = body.messages;
+    const contents = messages.map((item: any) => ({
+      role: item.role,
+      parts: [{ text: item.text }],
+    }));
 
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return new Response(
-        JSON.stringify({ error: "Please provide chat messages." }),
-        {
-          status: 400,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json",
-          },
-        },
-      );
-    }
+    const systemInstruction = `
+You are CasePulse AI, a general Indian legal information assistant.
 
-    const contents = messages
-      .filter(
-        (message: any) =>
-          message &&
-          typeof message.content === "string" &&
-          ["user", "assistant", "model"].includes(message.role),
-      )
-      .map((message: any) => ({
-        role: message.role === "assistant" ? "model" : message.role,
-        parts: [{ text: message.content }],
-      }));
+Explain legal concepts, court procedures and general hearing preparation.
+You may answer in English or Hindi according to the user's language.
 
-    if (contents.length === 0) {
-      throw new Error("No valid messages were provided.");
-    }
+Do not claim to be a lawyer.
+Do not invent judgments, statutes, legal sections or citations.
+Clearly distinguish verified sources from unverified information.
+Encourage users to verify important legal information with official sources
+or a qualified legal professional.
+Do not request passwords or confidential case information.
+`;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: SYSTEM_INSTRUCTION }],
-          },
-          contents,
-          generationConfig: {
-            temperature: 0.4,
-            maxOutputTokens: 1500,
-          },
-        }),
+    const geminiUrl =
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+    const geminiResponse = await fetch(geminiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      console.error("Gemini API error:", result);
-
-      return new Response(
-        JSON.stringify({
-          error: "AI service is temporarily unavailable.",
-        }),
-        {
-          status: 502,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json",
-          },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemInstruction }],
         },
+        contents,
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 1500,
+        },
+      }),
+    });
+
+    const result = await geminiResponse.json();
+
+    if (!geminiResponse.ok) {
+      console.error(
+        "Gemini API error:",
+        geminiResponse.status,
+        JSON.stringify(result)
       );
+
+      return jsonResponse({
+        error: "Gemini could not generate a response.",
+        providerStatus: geminiResponse.status,
+        details: result?.error?.message || "Check Gemini configuration."
+      }, 502);
     }
 
-    const reply =
-      result.candidates?.[0]?.content?.parts
-        ?.map((part: any) => part.text || "")
-        .join("") || "Sorry, I could not generate a response.";
+    const reply = result?.candidates?.[0]?.content?.parts
+      ?.map((part: any) => part.text || "")
+      .join("")
+      .trim();
 
-    return new Response(
-      JSON.stringify({ reply }),
-      {
-        status: 200,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json",
-        },
-      },
-    );
+    if (!reply) {
+      console.error("Gemini returned no text.");
+      return jsonResponse({
+        error: "The AI returned an empty response."
+      }, 502);
+    }
+
+    return jsonResponse({ reply });
+
   } catch (error) {
     console.error("CasePulse AI error:", error);
 
-    return new Response(
-      JSON.stringify({
-        error: "Something went wrong. Please try again.",
-      }),
-      {
-        status: 500,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json",
-        },
-      },
-    );
+    return jsonResponse({
+      error: "The AI assistant encountered a server error.",
+      details: error instanceof Error
+        ? error.message
+        : "Unknown error",
+    }, 500);
   }
 });
