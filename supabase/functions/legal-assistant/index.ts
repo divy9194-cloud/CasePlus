@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
     const apiKey = Deno.env.get("GEMINI_API_KEY");
 
     const model =
-      Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+      Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
 
     if (!apiKey) {
       return jsonResponse({
