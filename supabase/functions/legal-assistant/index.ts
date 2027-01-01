@@ -137,7 +137,6 @@ RESPONSE STYLE:
           },
         ],
         generationConfig: {
-          temperature: 0.3,
           maxOutputTokens: 1800,
         },
       }),
