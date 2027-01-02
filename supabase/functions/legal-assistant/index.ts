@@ -7,36 +7,45 @@ const corsHeaders = {
 };
 
 type ChatMessage = {
-  role: string;
+  role?: string;
   content?: string;
   text?: string;
 };
 
+const MODEL_DEFAULT = "gemini-3.5-flash-lite";
+
 Deno.serve(async (req: Request) => {
-  const jsonResponse = (data: unknown, status = 200) =>
-    new Response(JSON.stringify(data), {
+  const jsonResponse = (data: unknown, status = 200) => {
+    return new Response(JSON.stringify(data), {
       status,
       headers: {
         ...corsHeaders,
         "Content-Type": "application/json",
       },
     });
+  };
 
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response("ok", {
+      headers: corsHeaders,
+    });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed" }, 405);
+    return jsonResponse({
+      error: "Method not allowed",
+    }, 405);
   }
 
   try {
+    // Read the incoming request.
     const body = await req.json();
 
     let incoming: ChatMessage[] = Array.isArray(body.messages)
       ? body.messages
       : [];
 
+    // Also support a single-message request.
     if (incoming.length === 0 && body.message) {
       incoming = [{
         role: "user",
@@ -44,15 +53,25 @@ Deno.serve(async (req: Request) => {
       }];
     }
 
-    // Keep recent messages and limit their size.
+    if (incoming.length === 0) {
+      return jsonResponse({
+        error: "Please enter a legal question.",
+      }, 400);
+    }
+
+    // Convert messages into Gemini format.
     const messages = incoming
       .slice(-12)
+      .filter((item) =>
+        item.role !== "system" &&
+        item.role !== "developer"
+      )
       .map((item) => ({
         role:
-          item?.role === "assistant" || item?.role === "model"
+          item.role === "assistant" || item.role === "model"
             ? "model"
             : "user",
-        text: String(item?.content ?? item?.text ?? "")
+        text: String(item.content ?? item.text ?? "")
           .trim()
           .slice(0, 6000),
       }))
@@ -60,65 +79,72 @@ Deno.serve(async (req: Request) => {
 
     if (messages.length === 0) {
       return jsonResponse({
-        error: "Please send a valid message.",
+        error: "No valid message was provided.",
       }, 400);
     }
 
+    // Gemini needs the latest message to be from the user.
+    if (messages[messages.length - 1].role !== "user") {
+      return jsonResponse({
+        error: "Please send a new message.",
+      }, 400);
+    }
+
+    // Read the Gemini API key from Supabase Secrets.
     const apiKey = Deno.env.get("GEMINI_API_KEY");
 
+    // Read the model name from Supabase Secrets.
     const model =
-      Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+      Deno.env.get("GEMINI_MODEL") || MODEL_DEFAULT;
 
     if (!apiKey) {
       return jsonResponse({
-        error: "AI configuration is incomplete. Check server secrets.",
+        error: "Gemini API key is missing. Check Supabase Secrets.",
       }, 500);
     }
 
     const systemInstruction = `
 You are CasePulse AI, an Indian legal information assistant.
 
-YOUR RESPONSIBILITIES:
-1. Explain Indian legal concepts and procedures in simple language.
-2. Support English and Hindi.
-3. Help users understand general court procedures and legal terminology.
-4. Help users prepare questions to discuss with a qualified lawyer.
-5. When relevant, use Google Search results to find current information.
+PURPOSE:
+Help users understand general Indian legal concepts,
+court procedures, legal terminology and hearing preparation.
+
+LANGUAGE:
+- Respond in the language used by the user.
+- Support English and Hindi.
+- Explain complicated legal concepts in simple language.
 
 LEGAL ACCURACY:
-- Never invent judgments, case names, citations, court orders,
-  statutory sections, dates or legal quotations.
-- Never claim that a source or judgment is verified unless
-  the available source actually supports that claim.
-- Clearly distinguish general explanations from information
-  supported by search results.
-- Prefer official Supreme Court, High Court and eCourts sources
-  when discussing court records or judgments.
-- Indian Kanoon may be useful for legal research, but users
-  should cross-check important information against official sources.
-- If a source cannot be found, say so.
-- Never pretend to have accessed a private court database.
+- Never invent case names or court judgments.
+- Never invent legal citations, statutory sections or dates.
+- Never create fake court orders or quotations.
+- Do not claim to have checked live court records.
+- Clearly say when information may be outdated.
+- If you are uncertain, explain that you are uncertain.
+- Encourage users to verify important legal information
+  through official court sources.
 
-SAFETY AND PRIVACY:
-- Do not request passwords, API keys or confidential personal data.
-- Do not ask users to upload private client documents.
-- Do not claim to be a lawyer.
-- Explain that your answers are general legal information,
-  not a substitute for advice from a qualified advocate.
+PRIVACY:
+- Never request passwords or API keys.
+- Do not request confidential client information.
+- Do not ask users to share private legal documents.
 
-RESPONSE STYLE:
-- Use headings and bullet points when helpful.
-- Explain difficult legal terms simply.
-- Never make up a source to make an answer look complete.
+IMPORTANT:
+You are an AI information assistant, not a lawyer.
+Your responses are general legal information,
+not a substitute for advice from a qualified advocate.
+
+RESPONSE FORMAT:
+- Use clear headings when useful.
+- Use short paragraphs.
+- Use bullet points for steps.
+- Be polite, neutral and easy to understand.
 `;
 
-    const contents = messages.map((item) => ({
-      role: item.role,
-      parts: [{ text: item.text }],
-    }));
-
+    // Gemini GenerateContent API.
     const geminiUrl =
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const geminiResponse = await fetch(geminiUrl, {
       method: "POST",
@@ -128,14 +154,20 @@ RESPONSE STYLE:
       },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: systemInstruction }],
+          parts: [{
+            text: systemInstruction,
+          }],
         },
-        contents,
-        tools: [
-          {
-            googleSearchRetrieval: {},
-          },
-        ],
+
+        contents: messages.map((item) => ({
+          role: item.role,
+          parts: [{
+            text: item.text,
+          }],
+        })),
+
+        // Gemini 3.5 Flash-Lite:
+        // Do not send temperature, topP or topK.
         generationConfig: {
           maxOutputTokens: 1800,
         },
@@ -144,6 +176,28 @@ RESPONSE STYLE:
 
     const result = await geminiResponse.json();
 
+    // Handle exhausted Gemini free-tier quota.
+    if (geminiResponse.status === 429) {
+      console.error(
+        "Gemini quota exhausted:",
+        JSON.stringify(result),
+      );
+
+      return jsonResponse({
+        reply:
+          "The Gemini AI free-tier quota is currently exhausted. " +
+          "Please try again when your available quota resets. " +
+          "You do not need to change your CasePulse code or enable billing.",
+        sources: [],
+        grounded: false,
+        searchQueries: [],
+        errorCode: "QUOTA_EXCEEDED",
+        disclaimer:
+          "General legal information only. Not a substitute for advice from a qualified advocate.",
+      });
+    }
+
+    // Handle other Gemini errors.
     if (!geminiResponse.ok) {
       console.error(
         "Gemini API error:",
@@ -151,14 +205,26 @@ RESPONSE STYLE:
         JSON.stringify(result),
       );
 
+      let message = "Gemini could not generate a response.";
+
+      if (geminiResponse.status === 400) {
+        message = "The Gemini request was invalid. Check the function configuration.";
+      } else if (geminiResponse.status === 401 ||
+                 geminiResponse.status === 403) {
+        message = "Gemini rejected the API key or project permissions.";
+      } else if (geminiResponse.status === 404) {
+        message = "The Gemini model was not found or is unavailable to this API project.";
+      } else if (geminiResponse.status === 503) {
+        message = "Gemini is temporarily unavailable. Please try again later.";
+      }
+
       return jsonResponse({
-        error: "Gemini could not generate a response.",
+        error: message,
         providerStatus: geminiResponse.status,
-        details:
-          result?.error?.message || "Check Gemini configuration.",
       }, 502);
     }
 
+    // Extract the generated answer.
     const candidate = result?.candidates?.[0];
 
     const reply = candidate?.content?.parts
@@ -167,66 +233,26 @@ RESPONSE STYLE:
       .trim();
 
     if (!reply) {
+      console.error(
+        "Gemini returned no text:",
+        JSON.stringify(result),
+      );
+
       return jsonResponse({
-        error: "The AI returned an empty response.",
+        error: "Gemini returned an empty response. Please try again.",
       }, 502);
     }
 
-    // Extract source links returned by Google's grounding metadata.
-    const groundingChunks =
-      candidate?.groundingMetadata?.groundingChunks || [];
-
-    const sourceMap = new Map<
-      string,
-      { title: string; url: string }
-    >();
-
-    for (const chunk of groundingChunks) {
-      const web = chunk?.web;
-
-      if (
-        web?.uri &&
-        typeof web.uri === "string" &&
-        web.uri.startsWith("https://")
-      ) {
-        sourceMap.set(web.uri, {
-          title: String(web.title || "Search source"),
-          url: web.uri,
-        });
-      }
-    }
-
-    const sources = Array.from(sourceMap.values());
-
-    const searchQueries =
-      candidate?.groundingMetadata?.webSearchQueries || [];
-
-    const grounded = sources.length > 0;
-
-    // Append links so they are visible even in a basic chat interface.
-    let finalReply = reply;
-
-    if (grounded) {
-      finalReply += "\n\nSources found through Google Search:\n";
-
-      sources.forEach((source, index) => {
-        finalReply +=
-          `\n${index + 1}. ${source.title}\n${source.url}\n`;
-      });
-
-      finalReply +=
-        "\nPlease check important legal information against official court sources.";
-    } else {
-      finalReply +=
-        "\n\nNo source links were returned for this response. " +
-        "Please independently verify important legal information.";
-    }
-
+    // No Google Search grounding is used in this free-tier version.
     return jsonResponse({
-      reply: finalReply,
-      sources,
-      grounded,
-      searchQueries,
+      reply: reply,
+
+      sources: [],
+
+      grounded: false,
+
+      searchQueries: [],
+
       disclaimer:
         "General legal information only. Not a substitute for advice from a qualified advocate.",
     });
@@ -235,10 +261,7 @@ RESPONSE STYLE:
     console.error("CasePulse AI error:", error);
 
     return jsonResponse({
-      error: "The AI assistant encountered a server error.",
-      details: error instanceof Error
-        ? error.message
-        : "Unknown error",
+      error: "The CasePulse AI assistant encountered an error.",
     }, 500);
   }
 });
