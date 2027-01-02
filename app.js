@@ -130,7 +130,6 @@ function createLegalSourcesPanel() {
   if ($("legalSourcesPanel")) return;
 
   const panel = document.createElement("section");
-
   panel.id = "legalSourcesPanel";
   panel.className = "case-card";
 
@@ -159,57 +158,81 @@ function createLegalSourcesPanel() {
       Copy Search Text
     </button>
 
-    <div style="margin-top:18px;">
-      <h3>Research Sources</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;">
+      <button type="button" id="searchSupremeCourtBtn">
+        Search Supreme Court
+      </button>
 
-      <article class="case-card">
-        <h3>Supreme Court Reports (SCR)</h3>
-        <p class="muted">
-          Official Supreme Court judgment reports.
-        </p>
-        <a
-          href="https://scr.sci.gov.in/scrsearch/"
-          target="_blank"
-          rel="noopener noreferrer">
-          Open SCR Portal
-        </a>
-      </article>
+      <button type="button" id="searchEcourtsBtn">
+        Search eCourts Judgments
+      </button>
 
-      <article class="case-card">
-        <h3>eCourts Judgments</h3>
-        <p class="muted">
-          Search judgments and orders from Indian courts.
-        </p>
-        <a
-          href="https://judgments.ecourts.gov.in/pdfsearch/"
-          target="_blank"
-          rel="noopener noreferrer">
-          Open eCourts Judgment Search
-        </a>
-      </article>
+      <button type="button" id="searchIndiaCodeBtn">
+        Search India Code
+      </button>
 
-      <article class="case-card">
-        <h3>India Code</h3>
-        <p class="muted">
-          Government repository of legislation.
-        </p>
-        <a
-          href="https://www.indiacode.nic.in/indiacode/home.jsp"
-          target="_blank"
-          rel="noopener noreferrer">
-          Open India Code
-        </a>
-      </article>
+      <button type="button" id="searchKanoonBtn">
+        Search Indian Kanoon
+      </button>
     </div>
 
-    <p class="muted" style="margin-top:14px;">
-      Important: Check the original judgment or current legislation
-      before relying on a citation. These links do not automatically
-      verify an AI-generated reference.
+    <h3>Research Sources</h3>
+
+    <article class="case-card">
+      <h3>Supreme Court Reports (SCR)</h3>
+      <a href="https://scr.sci.gov.in/scrsearch/"
+         target="_blank" rel="noopener noreferrer">
+        Open SCR Portal
+      </a>
+    </article>
+
+    <article class="case-card">
+      <h3>eCourts Judgments</h3>
+      <a href="https://judgments.ecourts.gov.in/pdfsearch/"
+         target="_blank" rel="noopener noreferrer">
+        Open eCourts Judgment Search
+      </a>
+    </article>
+
+    <article class="case-card">
+      <h3>India Code</h3>
+      <a href="https://www.indiacode.nic.in/indiacode/home.jsp"
+         target="_blank" rel="noopener noreferrer">
+        Open India Code
+      </a>
+    </article>
+
+    <p class="muted">
+      Always verify citations against the original judgment
+      or current legislation.
     </p>
   `;
 
   dashboard.prepend(panel);
+
+  const searchSites = {
+    searchSupremeCourtBtn: "site:sci.gov.in",
+    searchEcourtsBtn: "site:judgments.ecourts.gov.in",
+    searchIndiaCodeBtn: "site:indiacode.nic.in",
+    searchKanoonBtn: "site:indiankanoon.org"
+  };
+
+  Object.entries(searchSites).forEach(([buttonId, site]) => {
+    $(buttonId).addEventListener("click", () => {
+      const query = $("legalSearchInput").value.trim();
+
+      if (!query) {
+        alert("Enter a case name, citation or Act first.");
+        $("legalSearchInput").focus();
+        return;
+      }
+
+      const url = "https://www.google.com/search?q=" +
+        encodeURIComponent(site + " " + query);
+
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
+  });
 
   $("copyLegalSearchBtn").addEventListener("click", async () => {
     const value = $("legalSearchInput").value.trim();
@@ -221,7 +244,7 @@ function createLegalSourcesPanel() {
 
     try {
       await navigator.clipboard.writeText(value);
-      alert("Search text copied. Paste it into a legal research portal.");
+      alert("Search text copied.");
     } catch {
       $("legalSearchInput").select();
       alert("Select and copy the search text manually.");
