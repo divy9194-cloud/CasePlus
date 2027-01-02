@@ -507,7 +507,6 @@ async function refreshHearingReminders() {
 // =====================================
 // 7. LOGIN AND ACCOUNT CREATION
 // =====================================
-
 authForm.addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -516,8 +515,11 @@ authForm.addEventListener("submit", async event => {
   const button = $("loginBtn");
 
   if (!email || !password) {
-    message($("authMessage"),
-      "Enter your email and password.", true);
+    message(
+      $("authMessage"),
+      "Please enter your email and password.",
+      true
+    );
     return;
   }
 
@@ -526,32 +528,53 @@ authForm.addEventListener("submit", async event => {
   try {
     const { data, error } =
       await supabase.auth.signInWithPassword({
-        email,
-        password
+        email: email,
+        password: password
       });
 
     if (error) throw error;
 
-    await showDashboard(data.session.user);
-    message($("authMessage"), "");
+    if (!data.session || !data.user) {
+      throw new Error("Login session was not created.");
+    }
+
+    message($("authMessage"), "Login successful!");
+
+    await showDashboard(data.user);
 
   } catch (error) {
-    message($("authMessage"), error.message, true);
+    message(
+      $("authMessage"),
+      error.message || "Login failed. Please try again.",
+      true
+    );
 
   } finally {
     setBusy(button, false);
   }
 });
 
+
+// CREATE NEW ACCOUNT
 $("signupBtn").addEventListener("click", async () => {
+
   const email = $("email").value.trim();
   const password = $("password").value;
   const button = $("signupBtn");
 
-  if (!email || password.length < 8) {
+  if (!email || !password) {
     message(
       $("authMessage"),
-      "Enter a valid email and a password of at least 8 characters.",
+      "Please enter your email and password.",
+      true
+    );
+    return;
+  }
+
+  if (password.length < 8) {
+    message(
+      $("authMessage"),
+      "Password must contain at least 8 characters.",
       true
     );
     return;
@@ -562,30 +585,45 @@ $("signupBtn").addEventListener("click", async () => {
   try {
     const { data, error } =
       await supabase.auth.signUp({
-        email,
-        password
+        email: email,
+        password: password
       });
 
     if (error) throw error;
 
-    if (data.session?.user) {
-      await showDashboard(data.session.user);
-      message($("authMessage"),
-        "Account created successfully.");
-    } else {
+    if (data.session && data.user) {
+
       message(
         $("authMessage"),
-        "Account created. Check your email to confirm it, then log in."
+        "Account created successfully!"
       );
+
+      await showDashboard(data.user);
+
+    } else {
+
+      message(
+        $("authMessage"),
+        "Account created! Please check your email and confirm your account before logging in."
+      );
+
     }
 
   } catch (error) {
-    message($("authMessage"), error.message, true);
+
+    message(
+      $("authMessage"),
+      error.message || "Account creation failed.",
+      true
+    );
 
   } finally {
+
     setBusy(button, false);
+
   }
 });
+
 
 // =====================================
 // 8. SESSION AND DASHBOARD
