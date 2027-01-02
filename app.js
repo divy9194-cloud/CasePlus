@@ -123,6 +123,113 @@ function createReminderPanel() {
 }
 
 // =====================================
+// CASEPULSE VERIFIED LEGAL SOURCES
+// =====================================
+
+function createLegalSourcesPanel() {
+  if ($("legalSourcesPanel")) return;
+
+  const panel = document.createElement("section");
+
+  panel.id = "legalSourcesPanel";
+  panel.className = "case-card";
+
+  panel.innerHTML = `
+    <h2>Verified Legal Citations</h2>
+
+    <p class="muted">
+      Research Indian laws and judgments using trusted legal sources.
+    </p>
+
+    <label for="legalSearchInput">
+      Case name, citation, Act or section
+    </label>
+
+    <input
+      id="legalSearchInput"
+      type="text"
+      placeholder="Example: Article 21 or case citation"
+      style="width:100%;margin:10px 0;padding:12px;"
+    />
+
+    <button
+      type="button"
+      id="copyLegalSearchBtn"
+      class="secondary">
+      Copy Search Text
+    </button>
+
+    <div style="margin-top:18px;">
+      <h3>Research Sources</h3>
+
+      <article class="case-card">
+        <h3>Supreme Court Reports (SCR)</h3>
+        <p class="muted">
+          Official Supreme Court judgment reports.
+        </p>
+        <a
+          href="https://scr.sci.gov.in/scrsearch/"
+          target="_blank"
+          rel="noopener noreferrer">
+          Open SCR Portal
+        </a>
+      </article>
+
+      <article class="case-card">
+        <h3>eCourts Judgments</h3>
+        <p class="muted">
+          Search judgments and orders from Indian courts.
+        </p>
+        <a
+          href="https://judgments.ecourts.gov.in/pdfsearch/"
+          target="_blank"
+          rel="noopener noreferrer">
+          Open eCourts Judgment Search
+        </a>
+      </article>
+
+      <article class="case-card">
+        <h3>India Code</h3>
+        <p class="muted">
+          Government repository of legislation.
+        </p>
+        <a
+          href="https://www.indiacode.nic.in/indiacode/home.jsp"
+          target="_blank"
+          rel="noopener noreferrer">
+          Open India Code
+        </a>
+      </article>
+    </div>
+
+    <p class="muted" style="margin-top:14px;">
+      Important: Check the original judgment or current legislation
+      before relying on a citation. These links do not automatically
+      verify an AI-generated reference.
+    </p>
+  `;
+
+  dashboard.prepend(panel);
+
+  $("copyLegalSearchBtn").addEventListener("click", async () => {
+    const value = $("legalSearchInput").value.trim();
+
+    if (!value) {
+      alert("Enter a case name, citation or Act first.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(value);
+      alert("Search text copied. Paste it into a legal research portal.");
+    } catch {
+      $("legalSearchInput").select();
+      alert("Select and copy the search text manually.");
+    }
+  });
+}
+
+// =====================================
 // 5. CREATE REMINDER RECORDS
 // =====================================
 
@@ -406,9 +513,10 @@ async function showDashboard(user) {
     user.email || "Signed-in user";
 
   createReminderPanel();
-  createDocumentPanel();
+createDocumentPanel();
+createLegalSourcesPanel();
 
-  await loadCases();
+await loadCases();
 }
 
 function showLogin() {
