@@ -80,6 +80,95 @@ function setBusy(button, state, label) {
   }
 }
 
+function createLegalSourcesPanel() {
+  if (document.getElementById("legalSourcesPanel")) return;
+
+  const panel = document.createElement("section");
+  panel.id = "legalSourcesPanel";
+  panel.className = "case-card";
+
+  panel.innerHTML = `
+    <h2>Legal Judgment Search</h2>
+    <p>Search Indian legal research websites.</p>
+
+    <input
+      id="legalSearchInput"
+      type="text"
+      placeholder="Enter case name, citation or section"
+      style="width:100%;padding:12px;margin:10px 0;"
+    />
+
+    <button id="searchSupremeCourtBtn" type="button">
+      Search Supreme Court
+    </button>
+
+    <button id="searchEcourtsBtn" type="button">
+      Search eCourts Judgments
+    </button>
+
+    <button id="searchIndiaCodeBtn" type="button">
+      Search India Code
+    </button>
+
+    <button id="searchKanoonBtn" type="button">
+      Search Indian Kanoon
+    </button>
+
+    <button id="copyLegalSearchBtn" type="button">
+      Copy Search Text
+    </button>
+
+    <p>
+      Check original judgments and current legislation before relying
+      on any search result.
+    </p>
+  `;
+
+  dashboard.prepend(panel);
+
+  const sites = {
+    searchSupremeCourtBtn: "site:sci.gov.in",
+    searchEcourtsBtn: "site:judgments.ecourts.gov.in",
+    searchIndiaCodeBtn: "site:indiacode.nic.in",
+    searchKanoonBtn: "site:indiankanoon.org"
+  };
+
+  Object.entries(sites).forEach(([id, site]) => {
+    document.getElementById(id).addEventListener("click", () => {
+      const query = document.getElementById("legalSearchInput").value.trim();
+
+      if (!query) {
+        alert("Enter a search topic first.");
+        return;
+      }
+
+      const url =
+        "https://www.google.com/search?q=" +
+        encodeURIComponent(site + " " + query);
+
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
+  });
+
+  document.getElementById("copyLegalSearchBtn")
+    .addEventListener("click", async () => {
+      const query =
+        document.getElementById("legalSearchInput").value.trim();
+
+      if (!query) {
+        alert("Enter a search topic first.");
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(query);
+        alert("Search text copied.");
+      } catch {
+        alert("Please select and copy the search text manually.");
+      }
+    });
+}
+
 // =====================================
 // 4. HEARING REMINDER INTERFACE
 // =====================================
